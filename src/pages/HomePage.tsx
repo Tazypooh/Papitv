@@ -12,7 +12,7 @@ import { HomeLayout } from "@/pages/layouts/HomeLayout";
 import { BookmarksPart } from "@/pages/parts/home/BookmarksPart";
 import { ForYouPart } from "@/pages/parts/home/ForYouPart";
 import { HeroPart } from "@/pages/parts/home/HeroPart";
-import { HeroTrailerBackground } from "@/pages/parts/home/HeroTrailerBackground";
+import { HeroCityBillboard } from "@/pages/parts/home/HeroCityBillboard";
 import { MoodShelvesPart, TopShelvesPart } from "@/pages/parts/home/ShelvesPart";
 import { WatchPartyPart } from "@/pages/parts/home/WatchPartyPart";
 import { WatchingPart } from "@/pages/parts/home/WatchingPart";
@@ -58,14 +58,14 @@ export function HomePage() {
 
   return (
     <HomeLayout showBg={showBg}>
-      <div className="relative mb-16 sm:mb-24">
+      <div className="relative mb-8 sm:mb-12">
         <Helmet>
           <title>{t("global.name")}</title>
         </Helmet>
-        <HeroTrailerBackground />
         <div className="relative z-10">
           <HeroPart searchParams={searchParams} setIsSticky={setShowBg} />
         </div>
+        <HeroCityBillboard />
       </div>
       <WideContainer>
         {s.loading ? (

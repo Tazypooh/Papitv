@@ -311,8 +311,6 @@ export function Lightbar(props: { className?: string }) {
             <ParticlesCanvas />
             <div className="lightbar-visual" />
             <div className="lightbar-ufo" aria-hidden="true">
-              <span className="lightbar-ufo-beam" />
-              <span className="lightbar-ufo-beam-core" />
               {[
                 { offset: -158, y: 58, delay: 0.2, duration: 4.6, size: 3.4 },
                 { offset: -122, y: 112, delay: 1.6, duration: 5.2, size: 4 },

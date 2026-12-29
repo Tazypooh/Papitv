@@ -690,142 +690,102 @@ input[type="range"].styled-slider.slider-progress::-ms-fill-lower {
   -webkit-text-stroke-color: rgba(255, 255, 255, 0.12);
 }
 
-/* Home hero trailer: the YouTube iframe fills its scaled wrapper */
-.trailer-player-host iframe {
+/* Roku City-style hero scene: night sky, skyline and a billboard */
+.hero-city::after {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 3;
+  height: 26%;
+  pointer-events: none;
+  content: "";
+  background: linear-gradient(to bottom, transparent 0%, theme("colors.background.main") 100%);
+}
+
+.hero-city-sky {
+  background: linear-gradient(
+    to bottom,
+    rgba(10, 10, 18, 0) 0%,
+    rgba(26, 15, 46, 0.5) 16%,
+    #1c1036 36%,
+    #341450 58%,
+    #6d1c58 80%,
+    #b93e77 100%
+  );
+}
+
+.hero-city-horizon {
+  background: radial-gradient(60% 65% at 50% 100%, rgba(255, 130, 200, 0.35) 0%, transparent 70%);
+}
+
+.hero-city-moon {
+  background: radial-gradient(circle at 35% 35%, #fff7e6 0%, #ffe9b8 55%, #f3c377 100%);
+  box-shadow: 0 0 34px rgba(255, 236, 190, 0.5);
+  opacity: 0.9;
+}
+
+.hero-star {
+  position: absolute;
+  border-radius: 9999px;
+  background: #fff;
+  animation: hero-twinkle 4s ease-in-out infinite;
+}
+
+@keyframes hero-twinkle {
+  0%,
+  100% {
+    opacity: var(--star-opacity, 0.6);
+  }
+  50% {
+    opacity: calc(var(--star-opacity, 0.6) * 0.3);
+  }
+}
+
+.billboard-screen::after {
   position: absolute;
   inset: 0;
+  pointer-events: none;
+  content: "";
+  background:
+    linear-gradient(125deg, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0.03) 28%, transparent 46%),
+    repeating-linear-gradient(to bottom, rgba(255, 255, 255, 0.045) 0 1px, transparent 1px 3px);
+}
+
+.billboard-player-host iframe {
+  display: block;
   width: 100%;
   height: 100%;
   border: 0;
 }
 
-/* The trailer is a projection from the saucer: it fades out at the edges into
-   the page background instead of sitting in a hard rectangle. The particle
-   canvas fades its motes in JS with the same shape, so it needs no CSS mask. */
-.trailer-stage {
-  transform-origin: 50% 0%;
-  will-change: transform, opacity;
-  -webkit-mask-image: radial-gradient(60% 85% at 50% 35%, #000 48%, rgba(0, 0, 0, 0) 100%);
-  mask-image: radial-gradient(60% 85% at 50% 35%, #000 48%, rgba(0, 0, 0, 0) 100%);
+.billboard-switch {
+  animation: billboard-switch 550ms ease both;
 }
 
-@media (min-width: 1024px) {
-  /* On desktop the saucer sits above the hero: keep the sky clear so it shows,
-     and let the trailer pool below it like a projection. */
-  .trailer-stage {
-    -webkit-mask-image: radial-gradient(56% 70% at 50% 70%, #000 52%, rgba(0, 0, 0, 0) 100%);
-    mask-image: radial-gradient(56% 70% at 50% 70%, #000 52%, rgba(0, 0, 0, 0) 100%);
-  }
-}
-
-.trailer-stage[data-phase="wait"] {
-  opacity: 0;
-}
-
-.trailer-stage[data-phase="suck"] {
-  animation: trailer-suck 1500ms cubic-bezier(0.4, 0, 0.6, 1) both;
-}
-
-/* Linear on purpose: the picture's fade-in has to run at the same steady rate
-   as the motes fading out, so the hand-over reads as a dissolve. */
-.trailer-stage[data-phase="project"] {
-  animation: trailer-project 2200ms linear both;
-}
-
-@keyframes trailer-suck {
+@keyframes billboard-switch {
   0% {
-    transform: translateY(0) scale(1);
-    opacity: 1;
-  }
-  30% {
-    opacity: 1;
-  }
-  72% {
     opacity: 0;
+    filter: brightness(2.2);
+  }
+  40% {
+    opacity: 0.55;
+    filter: brightness(1.6);
   }
   100% {
-    transform: translateY(-3%) scale(0.985);
-    opacity: 0;
-  }
-}
-
-@keyframes trailer-project {
-  0% {
-    transform: scale(1.015);
-    opacity: 0;
-  }
-  46% {
-    opacity: 0;
-  }
-  58% {
-    opacity: 0;
-  }
-  100% {
-    transform: scale(1);
     opacity: 1;
+    filter: brightness(1);
   }
 }
 
-/* Motes that carry the picture up into the beam and back down again. No blend
-   mode here: combined with the mask it stops the canvas painting on WebKit. */
-.trailer-particles {
-  pointer-events: none;
+.billboard-caption {
+  animation: billboard-caption-in 500ms ease both;
 }
 
-/* Beam glow that flashes while a trailer is pulled up or beamed down */
-.trailer-flash {
-  opacity: 0;
-  background: radial-gradient(46% 88% at 50% 0%, rgba(255, 150, 225, 0.5) 0%, rgba(255, 60, 180, 0.2) 40%, transparent 76%);
-  transition: opacity 380ms ease;
-  will-change: opacity;
-}
-
-.trailer-flash-active {
-  opacity: 1;
-}
-
-/* The saucer's beam flares while the projector is working */
-html[data-trailer-phase] .lightbar-ufo-beam,
-html[data-trailer-phase] .lightbar-ufo-beam-core {
-  animation: none;
-  transition: transform 420ms ease, opacity 420ms ease, filter 420ms ease;
-}
-
-html[data-trailer-phase] .lightbar-ufo-beam {
-  opacity: 1;
-  transform: translateX(-50%) scaleX(1.28) scaleY(1.16);
-  filter: blur(4px) brightness(1.35);
-}
-
-html[data-trailer-phase] .lightbar-ufo-beam-core {
-  opacity: 1;
-  transform: translateX(-50%) scaleX(1.22) scaleY(1.2);
-  filter: blur(1.5px) brightness(1.45);
-}
-
-/* Home hero trailer: backdrops drift slowly, titles fade in */
-.trailer-backdrop {
-  animation: trailer-backdrop-drift 32s ease-out both;
-  will-change: transform;
-}
-
-@keyframes trailer-backdrop-drift {
-  from {
-    transform: scale(1.05);
-  }
-  to {
-    transform: scale(1.14);
-  }
-}
-
-.trailer-pill {
-  animation: trailer-pill-in 700ms ease both;
-}
-
-@keyframes trailer-pill-in {
+@keyframes billboard-caption-in {
   from {
     opacity: 0;
-    transform: translateY(-4px);
+    transform: translateY(4px);
   }
   to {
     opacity: 1;
@@ -833,18 +793,10 @@ html[data-trailer-phase] .lightbar-ufo-beam-core {
   }
 }
 
-.trailer-vignette {
-  background: radial-gradient(120% 100% at 50% 42%, transparent 38%, rgba(10, 10, 18, 0.45) 100%);
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .trailer-backdrop,
-  .trailer-pill,
-  .trailer-stage {
+  .hero-star,
+  .billboard-switch,
+  .billboard-caption {
     animation: none;
-  }
-
-  .trailer-flash {
-    transition: none;
   }
 }

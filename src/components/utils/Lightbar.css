@@ -90,53 +90,6 @@
     inset 0 1px 0 rgba(255, 255, 255, 0.1);
 }
 
-.lightbar-ufo-beam {
-  position: absolute;
-  top: calc(var(--ufo-h) * 0.58);
-  left: 50%;
-  width: calc(var(--ufo-w) * 1.25);
-  height: 204px;
-  opacity: 0.88;
-  background: linear-gradient(
-    to bottom,
-    rgba(255, 32, 164, 0.98) 0%,
-    rgba(255, 86, 194, 0.62) 46%,
-    rgba(255, 130, 216, 0) 100%
-  );
-  filter: blur(5px);
-  clip-path: polygon(39% 0%, 61% 0%, 96% 100%, 4% 100%);
-  -webkit-clip-path: polygon(39% 0%, 61% 0%, 96% 100%, 4% 100%);
-  mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.96) 0%, rgba(0, 0, 0, 0.48) 48%, transparent 100%);
-  -webkit-mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.96) 0%, rgba(0, 0, 0, 0.48) 48%, transparent 100%);
-  transform: translateX(-50%);
-  transform-origin: top center;
-  animation: lightbarUfoBeam 5.5s ease-in-out infinite;
-}
-
-.lightbar-ufo-beam-core {
-  position: absolute;
-  top: calc(var(--ufo-h) * 0.6);
-  left: 50%;
-  width: calc(var(--ufo-w) * 0.86);
-  height: 202px;
-  opacity: 1;
-  background: linear-gradient(
-    to bottom,
-    rgba(255, 255, 255, 1) 0%,
-    rgba(255, 219, 245, 0.96) 26%,
-    rgba(255, 158, 222, 0.52) 62%,
-    transparent 100%
-  );
-  filter: blur(1.5px);
-  clip-path: polygon(44% 0%, 56% 0%, 80% 100%, 20% 100%);
-  -webkit-clip-path: polygon(44% 0%, 56% 0%, 80% 100%, 20% 100%);
-  mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 1) 0%, rgba(0, 0, 0, 0.66) 55%, transparent 100%);
-  -webkit-mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 1) 0%, rgba(0, 0, 0, 0.66) 55%, transparent 100%);
-  transform: translateX(-50%);
-  transform-origin: top center;
-  animation: lightbarUfoBeamCore 5.5s ease-in-out infinite;
-}
-
 .lightbar-ufo-mote {
   position: absolute;
   top: 0;
@@ -236,32 +189,6 @@
   animation: lightbarUfoLight 2.8s ease-in-out infinite;
 }
 
-@keyframes lightbarUfoBeam {
-  0%,
-  100% {
-    opacity: 0.74;
-    transform: translateX(-50%) scaleX(0.95);
-  }
-
-  50% {
-    opacity: 0.98;
-    transform: translateX(-50%) scaleX(1.04);
-  }
-}
-
-@keyframes lightbarUfoBeamCore {
-  0%,
-  100% {
-    opacity: 0.84;
-    transform: translateX(-50%) scaleX(0.94);
-  }
-
-  50% {
-    opacity: 1;
-    transform: translateX(-50%) scaleX(1.03);
-  }
-}
-
 @keyframes lightbarUfoAbduct {
   0% {
     opacity: 0;
@@ -339,8 +266,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .lightbar-ufo-beam,
-  .lightbar-ufo-beam-core,
   .lightbar-ufo-mote,
   .lightbar-ufo-light,
   .lightbar-ufo-alien-wave,
