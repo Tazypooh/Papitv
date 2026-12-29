@@ -698,3 +698,58 @@ input[type="range"].styled-slider.slider-progress::-ms-fill-lower {
   height: 100%;
   border: 0;
 }
+
+/* Home hero trailer: backdrops crossfade and drift slowly, titles fade in */
+.trailer-backdrop-fade {
+  animation: trailer-backdrop-fade 1400ms ease both;
+}
+
+@keyframes trailer-backdrop-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.trailer-backdrop {
+  animation: trailer-backdrop-drift 32s ease-out both;
+  will-change: transform;
+}
+
+@keyframes trailer-backdrop-drift {
+  from {
+    transform: scale(1.05);
+  }
+  to {
+    transform: scale(1.14);
+  }
+}
+
+.trailer-pill {
+  animation: trailer-pill-in 700ms ease both;
+}
+
+@keyframes trailer-pill-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.trailer-vignette {
+  background: radial-gradient(120% 100% at 50% 42%, transparent 38%, rgba(10, 10, 18, 0.55) 100%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .trailer-backdrop-fade,
+  .trailer-backdrop,
+  .trailer-pill {
+    animation: none;
+  }
+}

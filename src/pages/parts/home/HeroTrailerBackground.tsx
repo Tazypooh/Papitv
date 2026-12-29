@@ -15,6 +15,10 @@ const START_DELAY_MS = 1400;
 const ROTATE_MS = 45000;
 const NEXT_RETRY_MS = 20000;
 const VIDEO_SHOW_DELAY_MS = 700;
+// The old video fades out before the player is swapped for the next title.
+const VIDEO_FADE_OUT_MS = 650;
+// Keep the outgoing backdrop around while the next one fades in over it.
+const BACKDROP_FADE_MS = 1400;
 const SEEN_LIMIT = 16;
 const VIDEO_ASPECT = 16 / 9;
 const YOUTUBE_API_URL = "https://www.youtube.com/iframe_api";
@@ -98,6 +102,7 @@ export function HeroTrailerBackground() {
 
   const [trailer, setTrailer] = useState<TrendingTrailer | null>(null);
   const [playing, setPlaying] = useState(false);
+  const [backdropLayers, setBackdropLayers] = useState<{ id: number; url: string }[]>([]);
 
   const mountedRef = useRef(true);
   const visibleRef = useRef(true);
@@ -106,6 +111,40 @@ export function HeroTrailerBackground() {
   const seenRef = useRef<Set<string>>(new Set());
   const playerRef = useRef<YouTubePlayer | null>(null);
   const retryTimerRef = useRef<number | null>(null);
+  const swapTimerRef = useRef<number | null>(null);
+  const backdropIdRef = useRef(1);
+
+  // Each new backdrop fades in on top of the previous one, which stays until
+  // the fade is done (then gets cleaned up).
+  useEffect(() => {
+    const url = trailer?.backdrop;
+    if (!url) return undefined;
+    const id = backdropIdRef.current;
+    backdropIdRef.current += 1;
+    setBackdropLayers((previous) => [...previous.slice(-1), { id, url }]);
+    const timer = window.setTimeout(() => {
+      setBackdropLayers((previous) => previous.filter((layer) => layer.id === id));
+    }, BACKDROP_FADE_MS + 200);
+    return () => window.clearTimeout(timer);
+  }, [trailer?.backdrop]);
+
+  // Let the current video fade out before its player is torn down for the next
+  // title, instead of cutting to the backdrop in one frame.
+  const showTrailer = useCallback((next: TrendingTrailer) => {
+    if (swapTimerRef.current) {
+      window.clearTimeout(swapTimerRef.current);
+      swapTimerRef.current = null;
+    }
+    if (!playerRef.current) {
+      setTrailer(next);
+      return;
+    }
+    setPlaying(false);
+    swapTimerRef.current = window.setTimeout(() => {
+      swapTimerRef.current = null;
+      if (mountedRef.current) setTrailer(next);
+    }, VIDEO_FADE_OUT_MS);
+  }, []);
 
   const loadNext = useCallback(async (): Promise<void> => {
     if (!mountedRef.current) return;
@@ -136,8 +175,7 @@ export function HeroTrailerBackground() {
         return;
       }
       seenRef.current.add(`${next.media.type}:${next.media.id}`);
-      setPlaying(false);
-      setTrailer(next);
+      showTrailer(next);
     } finally {
       loadingRef.current = false;
       if (queuedRef.current && mountedRef.current) {
@@ -145,7 +183,7 @@ export function HeroTrailerBackground() {
         window.setTimeout(() => void loadNext(), 120);
       }
     }
-  }, []);
+  }, [showTrailer]);
 
   // Kick off the first title once the page has settled, then keep rotating.
   useEffect(() => {
@@ -159,6 +197,10 @@ export function HeroTrailerBackground() {
       if (retryTimerRef.current) {
         window.clearTimeout(retryTimerRef.current);
         retryTimerRef.current = null;
+      }
+      if (swapTimerRef.current) {
+        window.clearTimeout(swapTimerRef.current);
+        swapTimerRef.current = null;
       }
     };
   }, [loadNext]);
@@ -335,26 +377,33 @@ export function HeroTrailerBackground() {
   return (
     <>
       <div ref={containerRef} aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
-        {trailer?.backdrop ? (
-          <div
-            className={`absolute inset-0 bg-cover bg-center transition-opacity duration-1000 ${playing ? "scale-105 opacity-70 blur-[1px]" : "opacity-70"}`}
-            style={{ backgroundImage: `url(${trailer.backdrop})` }}
-          />
-        ) : null}
+        <div className={`absolute inset-0 transition-opacity duration-1000 ${playing ? "opacity-60" : "opacity-80"}`}>
+          {backdropLayers.map((layer) => (
+            <div key={layer.id} className="trailer-backdrop-fade absolute inset-0">
+              <div className="trailer-backdrop absolute inset-0 bg-cover bg-center" style={{ backgroundImage: `url(${layer.url})` }} />
+            </div>
+          ))}
+        </div>
         <div
           ref={scaledRef}
           className="absolute left-1/2 top-1/2 h-full w-full will-change-transform"
-          style={{ transform: "translate(-50%, -50%)", opacity: playing ? 1 : 0, transition: "opacity 900ms ease" }}>
+          style={{
+            transform: "translate(-50%, -50%)",
+            opacity: playing ? 1 : 0,
+            transition: playing ? "opacity 1400ms ease" : "opacity 550ms ease",
+          }}>
           <div ref={hostRef} className="trailer-player-host h-full w-full" />
         </div>
         <div className="absolute inset-0 bg-gradient-to-t from-background-main via-background-main/35 to-background-main/70" />
+        <div className="trailer-vignette absolute inset-0" />
         <div className="absolute inset-x-0 bottom-0 h-40 bg-gradient-to-t from-background-main to-transparent" />
       </div>
       {trailer ? (
         <div className="pointer-events-none absolute inset-x-0 top-[84px] z-10 flex justify-center px-4 sm:top-[88px]">
           <Link
+            key={trailer.youtubeKey}
             to={`/title/${encodeURIComponent(mediaItemToId(trailer.media))}`}
-            className="tabbable pointer-events-auto inline-flex max-w-full items-center gap-2 rounded-full border border-white/15 bg-black/50 px-3 py-1.5 text-xs font-semibold text-white backdrop-blur-md transition-colors hover:bg-black/70">
+            className="trailer-pill tabbable pointer-events-auto inline-flex max-w-full items-center gap-2 rounded-full border border-white/15 bg-black/50 px-3 py-1.5 text-xs font-semibold text-white backdrop-blur-md transition-colors hover:bg-black/70">
             <Icon icon={Icons.PLAY} className="text-[0.6rem] text-buttons-purple" />
             <span className="truncate">{t("home.hero.trendingNow", { title: trailer.title })}</span>
           </Link>

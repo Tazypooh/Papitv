@@ -3,11 +3,10 @@ import { useTranslation } from "react-i18next";
 
 import { loadBecauseYouWatched, loadMoodShelf, loadTopTenToday, MOOD_COLLECTIONS, WatchSeed } from "@/backend/recommendation/shelves";
 import { Icons } from "@/components/Icon";
+import { LazyMediaRow } from "@/components/media/LazyMediaRow";
 import { useBookmarkStore } from "@/stores/bookmarks";
 import { useProgressStore } from "@/stores/progress";
 import { useTasteStore } from "@/stores/taste";
-
-import { LazyMediaRow } from "./LazyMediaRow";
 
 const ROW = "sm:mt-12 mt-10";
 

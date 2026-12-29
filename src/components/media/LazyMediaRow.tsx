@@ -3,7 +3,8 @@ import { useEffect, useRef, useState } from "react";
 import { RecommendationItem } from "@/backend/recommendation/types";
 import { Icons } from "@/components/Icon";
 import { SectionHeading } from "@/components/layout/SectionHeading";
-import { MediaRow } from "@/components/media/MediaRow";
+
+import { MediaRow } from "./MediaRow";
 
 export interface LazyMediaRowProps {
   title: string;
@@ -13,8 +14,8 @@ export interface LazyMediaRowProps {
 }
 
 // Only asks TMDB for a shelf's titles once the shelf is about to scroll into
-// view, so the home page does not fire a dozen requests on load. Rows that
-// have nothing to show disappear without leaving a gap.
+// view, so a page does not fire a dozen requests on load. Rows that have
+// nothing to show disappear without leaving a gap.
 export function LazyMediaRow(props: LazyMediaRowProps) {
   const { title, icon, ranked, load } = props;
   const holderRef = useRef<HTMLDivElement>(null);

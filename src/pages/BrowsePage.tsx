@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import {
@@ -15,8 +15,8 @@ import { Button } from "@/components/buttons/Button";
 import { Icon, Icons } from "@/components/Icon";
 import { Loading } from "@/components/layout/Loading";
 import { WideContainer } from "@/components/layout/WideContainer";
-import { MediaGrid } from "@/components/media/MediaGrid";
-import { WatchedMediaCard } from "@/components/media/WatchedMediaCard";
+import { LazyMediaRow } from "@/components/media/LazyMediaRow";
+import { MediaRow } from "@/components/media/MediaRow";
 import { PageTitle } from "@/pages/parts/util/PageTitle";
 import { useTasteStore } from "@/stores/taste";
 
@@ -28,12 +28,23 @@ const CHIP_IDLE = "border-utils-divider text-type-secondary hover:border-type-se
 
 const TYPE_BUTTON_BASE = "tabbable flex items-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold transition-colors duration-100";
 
+const CATEGORY_ICONS: Record<BrowseCategory, Icons> = {
+  trending: Icons.RISING_STAR,
+  top: Icons.STAR,
+  popular: Icons.FILM,
+  now: Icons.CLAPPER_BOARD,
+  gems: Icons.WAND,
+  classics: Icons.CLOCK,
+  anime: Icons.DRAGON,
+};
+
 export function BrowsePage() {
   const { t } = useTranslation();
   const ratings = useTasteStore((s) => s.ratings);
 
   const [type, setType] = useState<BrowseType>("movie");
-  const [category, setCategory] = useState<BrowseCategory>("trending");
+  // null is the "Explore" view: one row per category instead of a single list.
+  const [category, setCategory] = useState<BrowseCategory | null>(null);
   const [genre, setGenre] = useState<BrowseGenre | null>(null);
   const [genres, setGenres] = useState<BrowseGenre[]>([]);
   const [provider, setProvider] = useState<BrowseProvider | null>(null);
@@ -42,7 +53,7 @@ export function BrowsePage() {
   const [items, setItems] = useState<RecommendationItem[]>([]);
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [failed, setFailed] = useState(false);
   const [reloadTick, setReloadTick] = useState(0);
@@ -79,8 +90,16 @@ export function BrowsePage() {
     };
   }, [type]);
 
-  // First page of whatever is selected.
+  // First page of the chosen category. Explore rows load themselves lazily.
   useEffect(() => {
+    if (!category) {
+      setItems([]);
+      setPage(1);
+      setTotalPages(1);
+      setLoading(false);
+      setFailed(false);
+      return undefined;
+    }
     let cancelled = false;
     setLoading(true);
     setFailed(false);
@@ -111,12 +130,12 @@ export function BrowsePage() {
       setType(next);
       setGenre(null);
       setProvider(null);
-      setCategory((current) => (current === "now" ? "trending" : current));
+      setCategory((current) => (current === "now" ? null : current));
     },
     [type],
   );
 
-  const chooseCategory = useCallback((next: BrowseCategory) => {
+  const chooseCategory = useCallback((next: BrowseCategory | null) => {
     // Keep the chosen genre: categories and genres narrow the list together.
     setCategory(next);
   }, []);
@@ -130,7 +149,7 @@ export function BrowsePage() {
   }, []);
 
   const loadMore = useCallback(async () => {
-    if (loading || loadingMore || page >= totalPages) return;
+    if (!category || loading || loadingMore || page >= totalPages) return;
     setLoadingMore(true);
     try {
       const result = await loadBrowsePage({
@@ -154,15 +173,42 @@ export function BrowsePage() {
     }
   }, [category, genre?.id, loading, loadingMore, page, provider?.id, ratings, totalPages, type]);
 
-  const categories: { id: BrowseCategory; label: string }[] = [
-    { id: "trending", label: t("browse.categories.trending") },
-    { id: "top", label: t("browse.categories.top") },
-    { id: "popular", label: t("browse.categories.popular") },
-    { id: "now", label: type === "show" ? t("browse.categories.nowTv") : t("browse.categories.nowMovie") },
-    { id: "gems", label: t("browse.categories.gems") },
-    { id: "classics", label: t("browse.categories.classics") },
-    { id: "anime", label: t("browse.categories.anime") },
-  ];
+  const categoryLabels = useMemo(
+    () =>
+      [
+        { id: "trending" as BrowseCategory, label: t("browse.categories.trending") },
+        { id: "top" as BrowseCategory, label: t("browse.categories.top") },
+        { id: "popular" as BrowseCategory, label: t("browse.categories.popular") },
+        { id: "now" as BrowseCategory, label: type === "show" ? t("browse.categories.nowTv") : t("browse.categories.nowMovie") },
+        { id: "gems" as BrowseCategory, label: t("browse.categories.gems") },
+        { id: "classics" as BrowseCategory, label: t("browse.categories.classics") },
+        { id: "anime" as BrowseCategory, label: t("browse.categories.anime") },
+      ],
+    [t, type],
+  );
+
+  // Explore mode: one lazy row per category, all narrowed by the chosen genre
+  // and streaming service.
+  const exploreRows = useMemo(
+    () =>
+      categoryLabels.map((entry) => ({
+        id: entry.id,
+        label: entry.label,
+        icon: CATEGORY_ICONS[entry.id],
+        load: () =>
+          loadBrowsePage({
+            type,
+            category: entry.id,
+            genreId: genre?.id ?? null,
+            providerId: provider?.id ?? null,
+            page: 1,
+            ratings,
+          }).then((result) => result.items.slice(0, 16)),
+      })),
+    [categoryLabels, genre?.id, provider?.id, ratings, type],
+  );
+
+  const activeCategory = category ? categoryLabels.find((entry) => entry.id === category) ?? null : null;
 
   return (
     <SubPageLayout>
@@ -189,9 +235,15 @@ export function BrowsePage() {
           </button>
         </div>
 
-        {/* Trending / Top rated / Popular / New / collections */}
+        {/* Explore (rows per category) / one category at a time */}
         <div className="flex flex-wrap gap-2">
-          {categories.map((entry) => (
+          <button
+            type="button"
+            onClick={() => chooseCategory(null)}
+            className={`${CHIP_BASE} ${category === null ? CHIP_ACTIVE : CHIP_IDLE}`}>
+            {t("browse.categories.explore")}
+          </button>
+          {categoryLabels.map((entry) => (
             <button
               key={entry.id}
               type="button"
@@ -221,9 +273,7 @@ export function BrowsePage() {
                     aria-pressed={active}
                     title={entry.name}
                     className={`tabbable group relative h-12 w-12 shrink-0 overflow-hidden rounded-xl border bg-background-secondary transition-all duration-150 sm:h-14 sm:w-14 ${
-                      active
-                        ? "border-buttons-purple ring-2 ring-buttons-purple/70"
-                        : "border-utils-divider hover:border-type-secondary hover:brightness-110"
+                      active ? "border-buttons-purple ring-2 ring-buttons-purple/70" : "border-utils-divider hover:border-type-secondary hover:brightness-110"
                     }`}>
                     {entry.logo ? (
                       <img src={entry.logo} alt="" className="h-full w-full object-contain" loading="lazy" />
@@ -265,37 +315,45 @@ export function BrowsePage() {
           </div>
         ) : null}
 
-        <div className="mt-10">
-          {loading ? (
-            <div className="flex justify-center py-16">
-              <Loading text={t("browse.loading")} />
-            </div>
-          ) : failed ? (
-            <div className="flex flex-col items-center gap-4 py-16 text-center text-type-secondary">
-              <p>{t("browse.failed")}</p>
-              <Button theme="secondary" onClick={() => setReloadTick((value) => value + 1)}>
-                {t("browse.retry")}
-              </Button>
-            </div>
-          ) : items.length === 0 ? (
-            <p className="py-16 text-center text-type-secondary">{t("browse.empty")}</p>
-          ) : (
-            <>
-              <MediaGrid>
-                {items.map((item) => (
-                  <WatchedMediaCard key={`${item.media.type}:${item.media.id}`} media={item.media} matchPct={item.matchPct} />
-                ))}
-              </MediaGrid>
-              {page < totalPages ? (
-                <div className="mt-10 flex justify-center">
-                  <Button theme="purple" onClick={() => void loadMore()} loading={loadingMore} padding="px-8 py-3">
-                    {t("browse.loadMore")}
-                  </Button>
-                </div>
-              ) : null}
-            </>
-          )}
-        </div>
+        {category === null ? (
+          <div className="mt-10 space-y-10 sm:space-y-12">
+            {exploreRows.map((row) => (
+              <LazyMediaRow key={row.id} title={row.label} icon={row.icon} load={row.load} />
+            ))}
+          </div>
+        ) : (
+          <div className="mt-10">
+            {loading ? (
+              <div className="flex justify-center py-16">
+                <Loading text={t("browse.loading")} />
+              </div>
+            ) : failed ? (
+              <div className="flex flex-col items-center gap-4 py-16 text-center text-type-secondary">
+                <p>{t("browse.failed")}</p>
+                <Button theme="secondary" onClick={() => setReloadTick((value) => value + 1)}>
+                  {t("browse.retry")}
+                </Button>
+              </div>
+            ) : items.length === 0 ? (
+              <p className="py-16 text-center text-type-secondary">{t("browse.empty")}</p>
+            ) : (
+              <>
+                <MediaRow
+                  title={activeCategory?.label ?? t("browse.title")}
+                  icon={activeCategory ? CATEGORY_ICONS[activeCategory.id] : undefined}
+                  items={items}
+                />
+                {page < totalPages ? (
+                  <div className="mt-8 flex justify-center">
+                    <Button theme="purple" onClick={() => void loadMore()} loading={loadingMore} padding="px-8 py-3">
+                      {t("browse.loadMore")}
+                    </Button>
+                  </div>
+                ) : null}
+              </>
+            )}
+          </div>
+        )}
       </WideContainer>
     </SubPageLayout>
   );
