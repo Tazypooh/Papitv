@@ -63,6 +63,7 @@ export function formatTMDBMeta(media: TMDBMediaResult, season?: TMDBSeasonMetaRe
     id: media.id.toString(),
     year: media.original_release_date?.getFullYear()?.toString(),
     poster: media.poster,
+    originalLanguage: media.original_language,
     type,
     seasons: seasons as any,
     seasonData: season
@@ -77,6 +78,8 @@ export function formatTMDBMeta(media: TMDBMediaResult, season?: TMDBSeasonMetaRe
               number: v.episode_number,
               title: v.title,
               air_date: v.air_date,
+              thumbnail: getEpisodeImage(v.still_path),
+              description: v.overview,
             })),
         }
       : (undefined as any),
@@ -133,42 +136,81 @@ const tmdbHeaders = {
   Authorization: `Bearer ${apiKey}`,
 };
 
-function abortOnTimeout(timeout: number): AbortSignal {
-  const controller = new AbortController();
-  setTimeout(() => controller.abort(), timeout);
-  return controller.signal;
-}
+// Both hosts serve the same TMDB API. The second one is started as soon as the
+// first fails or takes too long, so a browser that throttles or blocks one host
+// (tracker protection, DNS filtering) never leaves the screen waiting.
+const tmdbRaceDelayMs = 700;
 
-async function get<T>(url: string, params?: object): Promise<T> {
+async function get<T>(url: string, params?: object, signal?: AbortSignal): Promise<T> {
   if (!apiKey) throw new Error("TMDB API key not set");
-  try {
-    return await mwFetch<T>(encodeURI(url), {
-      headers: tmdbHeaders,
-      baseURL: tmdbBaseUrl1,
-      params: {
-        ...params,
-      },
-      signal: abortOnTimeout(5000),
-    });
-  } catch (err) {
+  if (signal?.aborted) throw new Error("Request aborted");
+
+  const request = (baseURL: string, timeoutMs: number) => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    const onAbort = () => controller.abort();
+    signal?.addEventListener("abort", onAbort, { once: true });
     return mwFetch<T>(encodeURI(url), {
       headers: tmdbHeaders,
-      baseURL: tmdbBaseUrl2,
-      params: {
-        ...params,
-      },
-      signal: abortOnTimeout(30000),
+      baseURL,
+      params: { ...params },
+      signal: controller.signal,
+    }).finally(() => {
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", onAbort);
     });
-  }
+  };
+
+  return new Promise<T>((resolve, reject) => {
+    let settled = false;
+    let startedSecond = false;
+    let firstFailed = false;
+    let secondFailed = false;
+    let firstError: unknown;
+
+    const settle = (value: T) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(fallbackTimer);
+      resolve(value);
+    };
+    const rejectWhenBothFailed = () => {
+      if (settled || !firstFailed || !secondFailed) return;
+      settled = true;
+      clearTimeout(fallbackTimer);
+      reject(firstError ?? new Error("Could not reach TMDB"));
+    };
+    const startSecond = () => {
+      if (startedSecond || settled) return;
+      startedSecond = true;
+      clearTimeout(fallbackTimer);
+      request(tmdbBaseUrl2, 15000).then(settle, () => {
+        secondFailed = true;
+        rejectWhenBothFailed();
+      });
+    };
+    const fallbackTimer = setTimeout(startSecond, tmdbRaceDelayMs);
+
+    request(tmdbBaseUrl1, 9000).then(settle, (error) => {
+      firstFailed = true;
+      firstError = error;
+      startSecond();
+      rejectWhenBothFailed();
+    });
+  });
 }
 
-export async function multiSearch(query: string): Promise<(TMDBMovieSearchResult | TMDBShowSearchResult)[]> {
-  const data = await get<TMDBSearchResult>("search/multi", {
-    query,
-    include_adult: false,
-    language: "zh-CN",
-    page: 1,
-  });
+export async function multiSearch(query: string, signal?: AbortSignal): Promise<(TMDBMovieSearchResult | TMDBShowSearchResult)[]> {
+  const data = await get<TMDBSearchResult>(
+    "search/multi",
+    {
+      query,
+      include_adult: false,
+      language: "en-US",
+      page: 1,
+    },
+    signal,
+  );
   // filter out results that aren't movies or shows
   const results = data.results.filter((r) => r.media_type === TMDBContentTypes.MOVIE || r.media_type === TMDBContentTypes.TV);
   return results;
@@ -183,31 +225,149 @@ export async function generateQuickSearchMediaUrl(query: string): Promise<string
   return `/media/${TMDBIdToUrlId(TMDBMediaToMediaType(result.media_type), result.id.toString(), title)}`;
 }
 
+export interface TMDBListResult {
+  page: number;
+  results: (TMDBMovieSearchResult | TMDBShowSearchResult)[];
+  total_pages: number;
+  total_results: number;
+}
+
+// List endpoints used by the recommendation shelves: trending, top rated,
+// discover and per-title recommendations. Same auth/timeout handling as search.
+export function getTmdbList(path: string, params?: Record<string, string | number>, signal?: AbortSignal): Promise<TMDBListResult> {
+  return get<TMDBListResult>(path, params, signal);
+}
+
+export interface TMDBGenreListResult {
+  genres: { id: number; name: string }[];
+}
+
+export function getTmdbGenres(type: "movie" | "tv"): Promise<TMDBGenreListResult> {
+  return get<TMDBGenreListResult>(`/genre/${type}/list`);
+}
+
 // Conditional type which for inferring the return type based on the content type
 type MediaDetailReturn<T extends TMDBContentTypes> = T extends TMDBContentTypes.MOVIE ? TMDBMovieData : T extends TMDBContentTypes.TV ? TMDBShowData : never;
 
+type CacheEntry = { value: unknown; expiresAt: number };
+const mediaDetailsCache = new Map<string, CacheEntry>();
+const mediaDetailsRequests = new Map<string, Promise<unknown>>();
+const seasonCache = new Map<string, CacheEntry>();
+const seasonRequests = new Map<string, Promise<unknown>>();
+
+function cachedRequest<T>(cache: Map<string, CacheEntry>, requests: Map<string, Promise<unknown>>, key: string, load: () => Promise<T>): Promise<T> {
+  const cached = cache.get(key);
+  if (cached && cached.expiresAt > Date.now()) return Promise.resolve(cached.value as T);
+  if (cached) cache.delete(key);
+
+  const pending = requests.get(key);
+  if (pending) return pending as Promise<T>;
+
+  const request = load()
+    .then((value) => {
+      cache.set(key, { value, expiresAt: Date.now() + 10 * 60 * 1000 });
+      return value;
+    })
+    .finally(() => requests.delete(key));
+  requests.set(key, request);
+  return request;
+}
+
+const DETAILS_STORAGE_PREFIX = "papitv-tmdb-details-v1:";
+const DETAILS_STORAGE_TTL = 24 * 60 * 60 * 1000;
+
+// Keep the persisted copy small: only the cast/crew the overview page shows.
+function compactDetails<T extends TMDBMovieData | TMDBShowData>(details: T): T {
+  const copy = { ...details } as T & { credits?: unknown; aggregate_credits?: unknown };
+  const credits = (details as TMDBMovieData | TMDBShowData).credits;
+  if (credits) {
+    copy.credits = {
+      cast: (credits.cast ?? []).slice(0, 12),
+      crew: (credits.crew ?? []).filter((member) => member.job === "Director").slice(0, 3),
+    };
+  }
+  const aggregate = (details as TMDBShowData).aggregate_credits;
+  if (aggregate) {
+    copy.aggregate_credits = { cast: (aggregate.cast ?? []).slice(0, 12) };
+  }
+  return copy as T;
+}
+
+function readStoredDetails<T>(storageKey: string): T | null {
+  if (typeof window === "undefined" || typeof window.localStorage === "undefined") return null;
+  try {
+    const raw = window.localStorage.getItem(storageKey);
+    if (!raw) return null;
+    const entry = JSON.parse(raw) as { t?: number; data?: T };
+    if (!entry || typeof entry.t !== "number" || !entry.data) return null;
+    if (Date.now() - entry.t > DETAILS_STORAGE_TTL) {
+      window.localStorage.removeItem(storageKey);
+      return null;
+    }
+    return entry.data;
+  } catch {
+    return null;
+  }
+}
+
+function writeStoredDetails<T>(storageKey: string, data: T) {
+  if (typeof window === "undefined" || typeof window.localStorage === "undefined") return;
+  try {
+    window.localStorage.setItem(storageKey, JSON.stringify({ t: Date.now(), data }));
+  } catch {
+    // Storage full or blocked: the in-memory cache still works.
+  }
+}
+
 export function getMediaDetails<T extends TMDBContentTypes, TReturn = MediaDetailReturn<T>>(id: string, type: T): Promise<TReturn> {
-  if (type === TMDBContentTypes.MOVIE) {
-    return get<TReturn>(`/movie/${id}`, { append_to_response: "external_ids" });
-  }
-  if (type === TMDBContentTypes.TV) {
-    return get<TReturn>(`/tv/${id}`, { append_to_response: "external_ids" });
-  }
-  throw new Error("Invalid media type");
+  const key = `${type}:${id}`;
+  const storageKey = `${DETAILS_STORAGE_PREFIX}${key}`;
+  const stored = readStoredDetails<TReturn>(storageKey);
+  if (stored) return Promise.resolve(stored);
+
+  return cachedRequest<TReturn>(mediaDetailsCache, mediaDetailsRequests, key, async () => {
+    const data =
+      type === TMDBContentTypes.MOVIE
+        ? await get<TReturn>(`/movie/${id}`, { append_to_response: "external_ids,credits" })
+        : await get<TReturn>(`/tv/${id}`, { append_to_response: "external_ids,credits,aggregate_credits" });
+    const compact = compactDetails(data as unknown as TMDBMovieData | TMDBShowData) as unknown as TReturn;
+    writeStoredDetails(storageKey, compact);
+    return compact;
+  });
+}
+
+type WatchService = { provider_id: number; provider_name: string; display_priority: number };
+export type WatchOffers = Partial<Record<"free" | "ads" | "flatrate" | "rent" | "buy", WatchService[]>>;
+const offersCache = new Map<string, CacheEntry>();
+const offersRequests = new Map<string, Promise<unknown>>();
+
+export function getWatchOffers(type: "movie" | "tv", id: string, region: string) {
+  return cachedRequest(offersCache, offersRequests, `${type}:${id}`, () =>
+    get<{ results: Record<string, WatchOffers> }>(`/${type}/${id}/watch/providers`),
+  ).then((data) => data.results?.[region] ?? {} as WatchOffers);
 }
 
 export function getMediaPoster(posterPath: string | null): string | undefined {
   if (posterPath) return `https://image.tmdb.org/t/p/w342/${posterPath}`;
 }
 
-export async function getEpisodes(id: string, season: number): Promise<TMDBEpisodeShort[]> {
-  const data = await get<TMDBSeason>(`/tv/${id}/season/${season}`);
-  return data.episodes.map((e) => ({
-    id: e.id,
-    episode_number: e.episode_number,
-    title: e.name,
-    air_date: e.air_date,
-  }));
+export function getEpisodeImage(stillPath: string | null | undefined): string | undefined {
+  if (stillPath) return `https://image.tmdb.org/t/p/w300/${stillPath.replace(/^\//, "")}`;
+}
+
+export function getEpisodes(id: string, season: number): Promise<TMDBEpisodeShort[]> {
+  const key = `${id}:${season}`;
+  return cachedRequest<TMDBEpisodeShort[]>(seasonCache, seasonRequests, key, async () => {
+    const data = await get<TMDBSeason>(`/tv/${id}/season/${season}`);
+    return data.episodes.map((e) => ({
+      id: e.id,
+      episode_number: e.episode_number,
+      title: e.name,
+      air_date: e.air_date,
+      overview: e.overview,
+      still_path: e.still_path,
+    }));
+  });
 }
 
 export async function getMovieFromExternalId(imdbId: string): Promise<string | undefined> {

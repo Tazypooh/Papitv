@@ -2,19 +2,15 @@
 <html lang="en" dir="ltr">
   <head>
     <meta charset="utf-8" />
-    <link rel="icon" href="/favicon.ico" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1.0, user-scalable=no" />
-    <meta name="description" content="The place for your favourite movies & shows" />
+    <meta name="description" content="Watch your favourite movies and shows with Papi TV." />
 
-    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
-    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
-    <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png" />
     <link rel="mask-icon" href="/safari-pinned-tab.svg" color="#120f1d" />
     <meta name="msapplication-TileColor" content="#120f1d" />
     <meta name="theme-color" content="#120f1d" />
 
     <meta name="apple-mobile-web-app-capable" content="yes" />
-    <meta name="6a97888e-site-verification" content="29135df34c9ebbb0633daabdeb8a80c8">
+    <meta name="apple-mobile-web-app-title" content="Papi TV" />
     <link
       rel="apple-touch-startup-image"
       media="screen and (device-width: 430px) and (device-height: 932px) and (-webkit-device-pixel-ratio: 3) and (orientation: landscape)"
@@ -157,20 +153,6 @@
     <link href="https://fonts.googleapis.com/css2?family=Open+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
 
     <script src="/config.js"></script>
-    <script rel="preload" src="<%= adsScriptSrc %>" crossorigin="anonymous"></script>
-    <!-- Google tag (gtag.js) -->
-    <script async src="https://www.googletagmanager.com/gtag/js?id=<%= adTagId %>"></script>
-    
-    <script async type="text/javascript" src="<%= adsterraLink %>"></script>
-    <script>
-      window.dataLayer = window.dataLayer || [];
-      function gtag() {
-        dataLayer.push(arguments);
-      }
-      gtag("js", new Date());
-
-      gtag("config", "<%= adTagId %>");
-    </script>
 
     <!-- prevent darkreader extension from messing with our already dark site -->
     <meta name="darkreader-lock" />
@@ -178,11 +160,11 @@
     <!-- disabling referrer can fix some provider problems -->
     <meta name="referrer" content="no-referrer" />
 
-    <title>movie-web</title>
+    <title>Papi TV</title>
 
     {{#if opensearchEnabled }}
     <!-- OpenSearch -->
-    <link rel="search" type="application/opensearchdescription+xml" title="movie-web" href="/opensearch.xml" />
+    <link rel="search" type="application/opensearchdescription+xml" title="Papi TV" href="/opensearch.xml" />
 
     <!-- Google Sitelinks -->
     <script type="application/ld+json">
@@ -201,7 +183,9 @@
       }
     </script>
     {{/if}}
-  </head>
+      <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+</head>
 
   <body>
     <noscript>You need to enable JavaScript to run this app.</noscript>

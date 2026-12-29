@@ -20,6 +20,7 @@ export type DisplayInterfaceEvents = {
   fullscreen: boolean;
   volumechange: number;
   time: number;
+  seek: number;
   duration: number;
   buffered: number;
   loading: boolean;
@@ -27,6 +28,7 @@ export type DisplayInterfaceEvents = {
   changedquality: SourceQuality | null;
   audiotracks: AudioTrack[];
   changedaudiotrack: AudioTrack | null;
+  captions: CaptionListItem[];
   needstrack: boolean;
   canairplay: boolean;
   playbackrate: number;
@@ -41,6 +43,7 @@ export interface qualityChangeOptions {
 }
 
 export interface DisplayMeta {
+  originalLanguage?: string;
   title: string;
   type: MWMediaType;
 }
@@ -54,12 +57,15 @@ export interface DisplayCaption {
 
 export type DisplayType = "web" | "casting";
 
+export type AudioPreference = "en" | "original";
+
 export interface DisplayInterface extends Listener<DisplayInterfaceEvents> {
   play(): void;
   pause(): void;
   load(ops: qualityChangeOptions): void;
   changeQuality(automaticQuality: boolean, preferredQuality: SourceQuality | null): void;
-  changeAudioTrack(audioTrack: AudioTrack): void;
+  changeAudioTrack(audioTrack: AudioTrack): boolean;
+  setAudioPreference(preference: AudioPreference | null): void;
   processVideoElement(video: HTMLVideoElement): void;
   processContainerElement(container: HTMLElement): void;
   toggleFullscreen(): void;

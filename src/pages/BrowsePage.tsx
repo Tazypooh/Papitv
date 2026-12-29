@@ -1,0 +1,219 @@
+import { useCallback, useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
+
+import { loadBrowseGenres, loadBrowsePage, BrowseCategory, BrowseGenre, BrowseType } from "@/backend/recommendation/browse";
+import { RecommendationItem } from "@/backend/recommendation/types";
+import { Button } from "@/components/buttons/Button";
+import { Icon, Icons } from "@/components/Icon";
+import { Loading } from "@/components/layout/Loading";
+import { WideContainer } from "@/components/layout/WideContainer";
+import { MediaGrid } from "@/components/media/MediaGrid";
+import { WatchedMediaCard } from "@/components/media/WatchedMediaCard";
+import { PageTitle } from "@/pages/parts/util/PageTitle";
+import { useTasteStore } from "@/stores/taste";
+
+import { SubPageLayout } from "./layouts/SubPageLayout";
+
+const CHIP_BASE = "tabbable rounded-full border px-4 py-2 text-sm font-medium transition-colors duration-100";
+const CHIP_ACTIVE = "border-buttons-purple bg-buttons-purple text-white";
+const CHIP_IDLE = "border-utils-divider text-type-secondary hover:border-type-secondary hover:text-white";
+
+const TYPE_BUTTON_BASE = "tabbable flex items-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold transition-colors duration-100";
+
+export function BrowsePage() {
+  const { t } = useTranslation();
+  const ratings = useTasteStore((s) => s.ratings);
+
+  const [type, setType] = useState<BrowseType>("movie");
+  const [category, setCategory] = useState<BrowseCategory>("trending");
+  const [genre, setGenre] = useState<BrowseGenre | null>(null);
+  const [genres, setGenres] = useState<BrowseGenre[]>([]);
+
+  const [items, setItems] = useState<RecommendationItem[]>([]);
+  const [page, setPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(1);
+  const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [reloadTick, setReloadTick] = useState(0);
+
+  // Genre list for the chosen type (movies and TV have different sets).
+  useEffect(() => {
+    let cancelled = false;
+    setGenres([]);
+    loadBrowseGenres(type)
+      .then((list) => {
+        if (!cancelled) setGenres(list);
+      })
+      .catch(() => {
+        if (!cancelled) setGenres([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [type]);
+
+  // First page of whatever is selected.
+  useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    setFailed(false);
+    setItems([]);
+    setPage(1);
+    setTotalPages(1);
+    loadBrowsePage({ type, category, genreId: genre?.id ?? null, page: 1, ratings })
+      .then((result) => {
+        if (cancelled) return;
+        setItems(result.items);
+        setPage(result.page);
+        setTotalPages(result.totalPages);
+      })
+      .catch(() => {
+        if (!cancelled) setFailed(true);
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [type, category, genre?.id, ratings, reloadTick]);
+
+  const chooseType = useCallback(
+    (next: BrowseType) => {
+      if (next === type) return;
+      setType(next);
+      setGenre(null);
+      setCategory((current) => (current === "now" ? "trending" : current));
+    },
+    [type],
+  );
+
+  const chooseCategory = useCallback((next: BrowseCategory) => {
+    // Keep the chosen genre: categories and genres narrow the list together.
+    setCategory(next);
+  }, []);
+
+  const toggleGenre = useCallback((next: BrowseGenre) => {
+    setGenre((current) => (current?.id === next.id ? null : next));
+  }, []);
+
+  const loadMore = useCallback(async () => {
+    if (loading || loadingMore || page >= totalPages) return;
+    setLoadingMore(true);
+    try {
+      const result = await loadBrowsePage({ type, category, genreId: genre?.id ?? null, page: page + 1, ratings });
+      setItems((previous) => {
+        const seen = new Set(previous.map((item) => item.title.key));
+        return [...previous, ...result.items.filter((item) => !seen.has(item.title.key))];
+      });
+      setPage(result.page);
+      setTotalPages(result.totalPages);
+    } catch {
+      // keep what is already on screen
+    } finally {
+      setLoadingMore(false);
+    }
+  }, [category, genre?.id, loading, loadingMore, page, ratings, totalPages, type]);
+
+  const categories: { id: BrowseCategory; label: string }[] = [
+    { id: "trending", label: t("browse.categories.trending") },
+    { id: "top", label: t("browse.categories.top") },
+    { id: "popular", label: t("browse.categories.popular") },
+    { id: "now", label: type === "show" ? t("browse.categories.nowTv") : t("browse.categories.nowMovie") },
+  ];
+
+  return (
+    <SubPageLayout>
+      <PageTitle subpage k="global.pages.browse" />
+      <WideContainer>
+        <h1 className="mb-3 text-3xl font-bold text-white sm:text-4xl">{t("browse.title")}</h1>
+        <p className="mb-10 max-w-[640px] text-type-secondary">{t("browse.subtitle")}</p>
+
+        {/* Movies / TV shows */}
+        <div className="mb-8 inline-flex rounded-xl border border-settings-card-border bg-settings-card-background bg-opacity-[0.15] p-1">
+          <button
+            type="button"
+            onClick={() => chooseType("movie")}
+            className={`${TYPE_BUTTON_BASE} ${type === "movie" ? "bg-buttons-purple text-white" : "text-type-secondary hover:text-white"}`}>
+            <Icon className="text-base" icon={Icons.FILM} />
+            {t("browse.types.movie")}
+          </button>
+          <button
+            type="button"
+            onClick={() => chooseType("show")}
+            className={`${TYPE_BUTTON_BASE} ${type === "show" ? "bg-buttons-purple text-white" : "text-type-secondary hover:text-white"}`}>
+            <Icon className="text-base" icon={Icons.CLAPPER_BOARD} />
+            {t("browse.types.show")}
+          </button>
+        </div>
+
+        {/* Trending / Top rated / Popular / New */}
+        <div className="flex flex-wrap gap-2">
+          {categories.map((entry) => (
+            <button
+              key={entry.id}
+              type="button"
+              onClick={() => chooseCategory(entry.id)}
+              className={`${CHIP_BASE} ${category === entry.id ? CHIP_ACTIVE : CHIP_IDLE}`}>
+              {entry.label}
+            </button>
+          ))}
+        </div>
+
+        {/* Genres */}
+        {genres.length > 0 ? (
+          <div className="mt-6">
+            <p className="mb-3 text-xs font-bold uppercase tracking-wide text-type-secondary">
+              {t("browse.genresTitle")}
+              <span className="ml-2 font-medium normal-case tracking-normal text-type-secondary opacity-70">{t("browse.genresHint")}</span>
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {genres.map((entry) => (
+                <button
+                  key={entry.id}
+                  type="button"
+                  onClick={() => toggleGenre(entry)}
+                  className={`${CHIP_BASE} ${genre?.id === entry.id ? CHIP_ACTIVE : CHIP_IDLE}`}>
+                  {entry.name}
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : null}
+
+        <div className="mt-10">
+          {loading ? (
+            <div className="flex justify-center py-16">
+              <Loading text={t("browse.loading")} />
+            </div>
+          ) : failed ? (
+            <div className="flex flex-col items-center gap-4 py-16 text-center text-type-secondary">
+              <p>{t("browse.failed")}</p>
+              <Button theme="secondary" onClick={() => setReloadTick((value) => value + 1)}>
+                {t("browse.retry")}
+              </Button>
+            </div>
+          ) : items.length === 0 ? (
+            <p className="py-16 text-center text-type-secondary">{t("browse.empty")}</p>
+          ) : (
+            <>
+              <MediaGrid>
+                {items.map((item) => (
+                  <WatchedMediaCard key={`${item.media.type}:${item.media.id}`} media={item.media} matchPct={item.matchPct} />
+                ))}
+              </MediaGrid>
+              {page < totalPages ? (
+                <div className="mt-10 flex justify-center">
+                  <Button theme="purple" onClick={() => void loadMore()} loading={loadingMore} padding="px-8 py-3">
+                    {t("browse.loadMore")}
+                  </Button>
+                </div>
+              ) : null}
+            </>
+          )}
+        </div>
+      </WideContainer>
+    </SubPageLayout>
+  );
+}

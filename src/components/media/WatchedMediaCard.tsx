@@ -20,6 +20,7 @@ export interface WatchedMediaCardProps {
   media: MediaItem;
   closable?: boolean;
   onClose?: () => void;
+  matchPct?: number;
 }
 
 export function WatchedMediaCard(props: WatchedMediaCardProps) {
@@ -31,6 +32,14 @@ export function WatchedMediaCard(props: WatchedMediaCardProps) {
   const percentage = itemToDisplay?.show ? (itemToDisplay.progress.watched / itemToDisplay.progress.duration) * 100 : undefined;
 
   return (
-    <MediaCard media={props.media} series={formatSeries(itemToDisplay)} linkable percentage={percentage} onClose={props.onClose} closable={props.closable} />
+    <MediaCard
+      media={props.media}
+      series={formatSeries(itemToDisplay)}
+      linkable
+      percentage={percentage}
+      onClose={props.onClose}
+      closable={props.closable}
+      matchPct={props.matchPct}
+    />
   );
 }

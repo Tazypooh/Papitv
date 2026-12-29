@@ -1,9 +1,10 @@
-import { RunOutput } from "@davidmorgan/providers";
+import { RunOutput } from "@movie-web/providers";
 import DOMPurify from "dompurify";
 import { convert, detect, parse } from "subsrt-ts";
 import { ContentCaption } from "subsrt-ts/dist/types/handler";
 
 import { CaptionListItem } from "@/stores/player/slices/source";
+import { isEnglishLanguage } from "@/utils/language";
 
 export type CaptionCueType = ContentCaption;
 export const sanitize = DOMPurify.sanitize;
@@ -79,9 +80,10 @@ export function convertSubtitlesToObjectUrl(text: string): string {
 }
 
 export function convertProviderCaption(captions: RunOutput["stream"]["captions"]): CaptionListItem[] {
-  return captions.map((v) => ({
+  return captions.filter((v) => isEnglishLanguage(v.language)).map((v) => ({
     id: v.id,
     language: v.language,
+    label: (v as { label?: string }).label,
     url: v.url,
     needsProxy: v.hasCorsRestrictions,
   }));

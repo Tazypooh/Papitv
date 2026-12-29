@@ -1,7 +1,7 @@
 import countryLanguages, { LanguageObj } from "@ladjs/country-language";
 import { getTag } from "@sozialhelden/ietf-language-tags";
 
-const languageOrder = ["zh", "en", "hi", "fr", "de", "nl", "pt"];
+const languageOrder = ["en", "zh", "hi", "fr", "de", "nl", "pt"];
 
 // mapping of language code to country code.
 // multiple mappings can exist, since languages are spoken in multiple countries.
@@ -49,6 +49,210 @@ const defaultLanguageCodes: string[] = [
   "zh-CN",
   "nv-US",
 ];
+
+export function isEnglishLanguage(locale?: string | null): boolean {
+  if (!locale) return false;
+  const normalized = locale.trim().toLowerCase().replace(/_/g, "-");
+  return normalized === "en" || normalized === "eng" || normalized === "english" || normalized.startsWith("en-") || normalized.startsWith("eng-") || normalized.startsWith("english ");
+}
+
+export function isEnglishAudioTrack(language?: string | null, label?: string | null): boolean {
+  const declaredLanguage = language?.trim();
+  return declaredLanguage ? isEnglishLanguage(declaredLanguage) : isEnglishLanguage(label);
+}
+
+const unknownLanguageCodes = new Set(["", "und", "unknown", "undefined", "unk", "mul", "zxx", "n/a", "na"]);
+
+export function isKnownLanguageCode(language?: string | null): boolean {
+  const normalized = language?.trim().toLowerCase().replace(/_/g, "-");
+  return !!normalized && !unknownLanguageCodes.has(normalized);
+}
+
+const languageCodeAliases: Record<string, string> = {
+  eng: "en",
+  hin: "hi",
+  jpn: "ja",
+  spa: "es",
+  fra: "fr",
+  fre: "fr",
+  deu: "de",
+  ger: "de",
+  ita: "it",
+  por: "pt",
+  rus: "ru",
+  ara: "ar",
+  kor: "ko",
+  zho: "zh",
+  chi: "zh",
+  tam: "ta",
+  tel: "te",
+  ben: "bn",
+  kan: "kn",
+  mal: "ml",
+  mar: "mr",
+  guj: "gu",
+  pan: "pa",
+  pun: "pa",
+  urd: "ur",
+  tur: "tr",
+  vie: "vi",
+  tha: "th",
+  ind: "id",
+  fil: "tl",
+  pol: "pl",
+  dut: "nl",
+  nld: "nl",
+  swe: "sv",
+  nor: "no",
+  dan: "da",
+  fin: "fi",
+  cze: "cs",
+  ces: "cs",
+  hun: "hu",
+  gre: "el",
+  ell: "el",
+  heb: "he",
+  ron: "ro",
+  rum: "ro",
+  bul: "bg",
+  ukr: "uk",
+  srp: "sr",
+  hrv: "hr",
+  slv: "sl",
+  slk: "sk",
+  cat: "ca",
+  glg: "gl",
+  eus: "eu",
+  msa: "ms",
+  may: "ms",
+  mya: "my",
+  khm: "km",
+  lao: "lo",
+  nep: "ne",
+  sin: "si",
+  alb: "sq",
+  sqi: "sq",
+  mkd: "mk",
+  bos: "bs",
+  isl: "is",
+  ice: "is",
+  afr: "af",
+  swa: "sw",
+  lit: "lt",
+  lav: "lv",
+  est: "et",
+  english: "en",
+  hindi: "hi",
+  japanese: "ja",
+  spanish: "es",
+  french: "fr",
+  german: "de",
+  italian: "it",
+  portuguese: "pt",
+  russian: "ru",
+  arabic: "ar",
+  korean: "ko",
+  chinese: "zh",
+  tamil: "ta",
+  telugu: "te",
+  bengali: "bn",
+  kannada: "kn",
+  malayalam: "ml",
+  marathi: "mr",
+  gujarati: "gu",
+  punjabi: "pa",
+  urdu: "ur",
+  turkish: "tr",
+  vietnamese: "vi",
+  thai: "th",
+  indonesian: "id",
+  filipino: "tl",
+  polish: "pl",
+  dutch: "nl",
+  swedish: "sv",
+  norwegian: "no",
+  danish: "da",
+  finnish: "fi",
+  czech: "cs",
+  hungarian: "hu",
+  greek: "el",
+  hebrew: "he",
+  romanian: "ro",
+  bulgarian: "bg",
+  ukrainian: "uk",
+  serbian: "sr",
+  croatian: "hr",
+  slovenian: "sl",
+  slovak: "sk",
+  catalan: "ca",
+  galician: "gl",
+  basque: "eu",
+  malay: "ms",
+  burmese: "my",
+  khmer: "km",
+  nepali: "ne",
+  sinhala: "si",
+  albanian: "sq",
+  macedonian: "mk",
+  bosnian: "bs",
+  icelandic: "is",
+  afrikaans: "af",
+  swahili: "sw",
+  lithuanian: "lt",
+  latvian: "lv",
+  estonian: "et",
+};
+
+/** Collapses ISO-639-2/B, names and regional tags to a comparable short code ("hi", "ja", "en"), or null when unknown. */
+export function normalizeLanguageCode(value?: string | null): string | null {
+  const raw = value?.trim().toLowerCase().replace(/_/g, "-");
+  if (!raw) return null;
+  if (isEnglishLanguage(raw)) return "en";
+  const base = raw.split("-")[0];
+  if (unknownLanguageCodes.has(base)) return null;
+  const alias = languageCodeAliases[base];
+  if (alias) return alias;
+  if (base.length === 2 && /^[a-z]{2}$/.test(base)) return base;
+  return base;
+}
+
+export function languagesMatch(first?: string | null, second?: string | null): boolean {
+  const a = normalizeLanguageCode(first);
+  const b = normalizeLanguageCode(second);
+  return !!a && !!b && a === b;
+}
+
+/** Human readable name for an audio track; never "Unknown" when the language or label is known. */
+export function getAudioTrackDisplayName(track: { language?: string | null; label?: string | null }, unknownLabel: string): string {
+  const language = track.language?.trim();
+  const label = track.label?.trim();
+  if (isEnglishAudioTrack(language, label)) return getPrettyLanguageNameFromLocale("en") ?? "English";
+  if (language && isKnownLanguageCode(language)) {
+    const pretty = getPrettyLanguageNameFromLocale(language);
+    if (pretty) return pretty;
+  }
+  if (label) return label;
+  if (language && isKnownLanguageCode(language)) return language;
+  return unknownLabel;
+}
+
+/** Picks the best English entry for a requested language: exact tag first
+ * ("en"), then a regional variant ("en-US"), then any other English label
+ * ("English", "eng").
+ */
+export function pickEnglishLanguageMatch<T extends { language?: string | null }>(items: T[], language: string): T | undefined {
+  if (!isEnglishLanguage(language)) return undefined;
+  const english = items.filter((item) => isEnglishLanguage(item.language));
+  if (english.length === 0) return undefined;
+
+  const normalized = language.trim().toLowerCase();
+  const normalizedTag = (item: T) => (item.language ?? "").trim().toLowerCase().replace(/_/g, "-");
+  return (
+    english.find((item) => normalizedTag(item) === normalized) ??
+    english.find((item) => normalizedTag(item).startsWith(`${normalized}-`)) ??
+    english[0]
+  );
+}
 
 export interface LocaleInfo {
   name: string;

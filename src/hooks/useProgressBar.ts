@@ -16,9 +16,13 @@ function isClickEvent(evt: ActivityEvent): evt is React.MouseEvent<HTMLElement> 
   return evt.type === "mousedown" || evt.type === "mouseup" || evt.type === "mousemove";
 }
 
-const getEventX = (evt: ActivityEvent) => {
-  return isClickEvent(evt) ? evt.pageX : evt.changedTouches[0].pageX;
-};
+// clientX matches getBoundingClientRect(), which is relative to the viewport;
+// pageX is offset by the document scroll and lands on the wrong spot.
+function getEventX(evt: ActivityEvent): number {
+  if (isClickEvent(evt)) return evt.clientX;
+  const touches = evt.changedTouches.length > 0 ? evt.changedTouches : evt.touches;
+  return touches[0]?.clientX ?? 0;
+}
 
 export function useProgressBar(barRef: RefObject<HTMLElement>, commit: (percentage: number) => void, commitImmediately = false) {
   const [mouseDown, setMouseDown] = useState<boolean>(false);

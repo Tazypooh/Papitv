@@ -88,6 +88,15 @@ export function makeChromecastDisplayInterface(ops: ChromeCastDisplayInterfaceOp
       ops.controller?.stop();
       return;
     }
+    if (!source.audioProof) {
+      emit("error", {
+        errorName: "AudioLanguageUnavailable",
+        key: "unverified-audio-language",
+        message: "No verified English audio is available.",
+        type: "global",
+      });
+      return;
+    }
 
     let type = "video/mp4";
     if (source.type === "hls") type = "application/x-mpegurl";
@@ -102,9 +111,28 @@ export function makeChromecastDisplayInterface(ops: ChromeCastDisplayInterfaceOp
     mediaInfo.customData = {
       playbackRate,
     };
+    (mediaInfo as any).contentLanguage = source.audioProof.language === "en" ? "en" : undefined;
+
+    const verifiedTracks = source.audioProof.tracks;
+    if (verifiedTracks.length > 0) {
+      const castMedia = chrome.cast.media as any;
+      (mediaInfo as any).tracks = verifiedTracks.map((audioTrack, index) => {
+        const parsedId = Number.parseInt(audioTrack.id, 10);
+        const trackId = Number.isFinite(parsedId) ? parsedId : index + 1;
+        const track = new castMedia.Track(trackId, castMedia.TrackType.AUDIO);
+        track.language = audioTrack.language;
+        track.name = audioTrack.label ?? "English";
+        if (audioTrack.url) track.trackContentId = audioTrack.url;
+        return track;
+      });
+    }
 
     const request = new chrome.cast.media.LoadRequest(mediaInfo);
     request.autoplay = true;
+    if (verifiedTracks.length > 0) {
+      const parsedId = Number.parseInt(verifiedTracks[0].id, 10);
+      (request as any).activeTrackIds = [Number.isFinite(parsedId) ? parsedId : 1];
+    }
     request.currentTime = startAt;
 
     if (source.type === "hls") {
@@ -210,6 +238,7 @@ export function makeChromecastDisplayInterface(ops: ChromeCastDisplayInterfaceOp
 
       if (Number.isNaN(time)) return;
       emit("time", time);
+      emit("seek", time);
       ops.player.currentTime = time;
       ops.controller.seek();
     },
@@ -268,6 +297,10 @@ export function makeChromecastDisplayInterface(ops: ChromeCastDisplayInterfaceOp
     },
     changeAudioTrack() {
       // cant change audio tracks
+      return false;
+    },
+    setAudioPreference() {
+      // the cast receiver owns its audio track
     },
   };
 }

@@ -28,6 +28,8 @@
   display: flex;
   justify-content: center;
   align-items: center;
+  --top: theme("colors.background.main");
+  --bottom: theme("colors.lightBar.light");
   --d: 3s;
   --animation: cubic-bezier(0.75, -0, 0.25, 1);
   animation: boot var(--d) var(--animation) forwards;
@@ -35,22 +37,317 @@
 
 [dir] .lightbar-visual {
   left: 0;
-  --top: theme("colors.background.main");
-  --bottom: theme("colors.lightBar.light");
-  --first: conic-gradient(from 90deg at 80% 50%, var(--top), var(--bottom));
-  --second: conic-gradient(from 270deg at 20% 50%, var(--bottom), var(--top));
-  mask-image: radial-gradient(100% 50% at center center, black, transparent);
-  background-image: var(--first), var(--second);
-  background-position-x: 1%, 99%;
-  background-position-y: 0%, 0%;
-  background-size:
-    50% 100%,
-    50% 100%;
+  background-image: radial-gradient(60% 70% at 50% 52%, var(--bottom) 0%, var(--bottom) 16%, transparent 76%);
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: 100% 100%;
   opacity: 1;
   transform: rotate(180deg) translateZ(0px) translateY(400px);
   transform-origin: center center;
-  background-repeat: no-repeat;
   animation: lightbarBoot var(--d) var(--animation) forwards;
+}
+
+.lightbar-ufo {
+  --ufo-w: clamp(360px, 36vw, 520px);
+  --ufo-h: clamp(30px, 3.4vw, 46px);
+  --ufo-cabin-w: calc(var(--ufo-w) * 0.46);
+  --ufo-cabin-h: clamp(56px, 5.4vw, 76px);
+  display: none;
+}
+
+@media (min-width: 1024px) {
+  [dir] .lightbar {
+    transform: translateY(var(--lightbar-pull, 0px));
+    transition: transform 280ms cubic-bezier(0.22, 0.78, 0.25, 1);
+  }
+
+  .lightbar-ufo {
+    position: absolute;
+    top: -44px;
+    left: 50%;
+    z-index: 2;
+    display: block;
+    width: var(--ufo-w);
+    height: 190px;
+    pointer-events: none;
+    transform: translateX(-50%);
+  }
+}
+
+.lightbar-ufo-hull {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: var(--ufo-h);
+  overflow: hidden;
+  border-radius: 0 0 50% 50% / 0 0 100% 100%;
+  background:
+    radial-gradient(82% 26% at 50% 100%, rgba(255, 255, 255, 0.17) 0%, transparent 72%),
+    radial-gradient(95% 185% at 50% -30%, #352542 0%, #171020 44%, #07060c 100%);
+  box-shadow:
+    0 12px 28px rgba(0, 0, 0, 0.55),
+    inset 0 1px 0 rgba(255, 255, 255, 0.1);
+}
+
+.lightbar-ufo-beam {
+  position: absolute;
+  top: calc(var(--ufo-h) * 0.58);
+  left: 50%;
+  width: calc(var(--ufo-w) * 1.25);
+  height: 204px;
+  opacity: 0.88;
+  background: linear-gradient(
+    to bottom,
+    rgba(255, 32, 164, 0.98) 0%,
+    rgba(255, 86, 194, 0.62) 46%,
+    rgba(255, 130, 216, 0) 100%
+  );
+  filter: blur(5px);
+  clip-path: polygon(39% 0%, 61% 0%, 96% 100%, 4% 100%);
+  -webkit-clip-path: polygon(39% 0%, 61% 0%, 96% 100%, 4% 100%);
+  mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.96) 0%, rgba(0, 0, 0, 0.48) 48%, transparent 100%);
+  -webkit-mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.96) 0%, rgba(0, 0, 0, 0.48) 48%, transparent 100%);
+  transform: translateX(-50%);
+  transform-origin: top center;
+  animation: lightbarUfoBeam 5.5s ease-in-out infinite;
+}
+
+.lightbar-ufo-beam-core {
+  position: absolute;
+  top: calc(var(--ufo-h) * 0.6);
+  left: 50%;
+  width: calc(var(--ufo-w) * 0.86);
+  height: 202px;
+  opacity: 1;
+  background: linear-gradient(
+    to bottom,
+    rgba(255, 255, 255, 1) 0%,
+    rgba(255, 219, 245, 0.96) 26%,
+    rgba(255, 158, 222, 0.52) 62%,
+    transparent 100%
+  );
+  filter: blur(1.5px);
+  clip-path: polygon(44% 0%, 56% 0%, 80% 100%, 20% 100%);
+  -webkit-clip-path: polygon(44% 0%, 56% 0%, 80% 100%, 20% 100%);
+  mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 1) 0%, rgba(0, 0, 0, 0.66) 55%, transparent 100%);
+  -webkit-mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 1) 0%, rgba(0, 0, 0, 0.66) 55%, transparent 100%);
+  transform: translateX(-50%);
+  transform-origin: top center;
+  animation: lightbarUfoBeamCore 5.5s ease-in-out infinite;
+}
+
+.lightbar-ufo-mote {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  margin-left: -2px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow:
+    0 0 6px 2px var(--bottom),
+    0 0 14px 4px var(--bottom),
+    0 0 3px 1px #fff;
+  opacity: 0.92;
+  transform: translate(var(--mote-x, 0px), calc(var(--ufo-h) + var(--mote-y, 70px))) scale(1);
+  animation: lightbarUfoAbduct 5s linear infinite;
+}
+
+.lightbar-ufo-cabin {
+  position: absolute;
+  top: calc(-1 * var(--ufo-cabin-h));
+  left: 50%;
+  width: var(--ufo-cabin-w);
+  min-width: 170px;
+  height: var(--ufo-cabin-h);
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-bottom: 2px solid rgba(255, 255, 255, 0.1);
+  border-radius: 50% 50% 12% 12% / 100% 100% 12% 12%;
+  background: radial-gradient(95% 115% at 50% 0%, rgba(126, 214, 235, 0.26) 0%, rgba(25, 20, 42, 0.94) 55%, #0a0812 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    inset 0 -10px 18px rgba(0, 0, 0, 0.35),
+    0 10px 24px rgba(0, 0, 0, 0.45);
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.lightbar-ufo-cabin::after {
+  position: absolute;
+  inset: 0;
+  content: "";
+  border-radius: inherit;
+  background: linear-gradient(118deg, rgba(255, 255, 255, 0.22) 0%, rgba(255, 255, 255, 0.05) 24%, transparent 48%);
+  pointer-events: none;
+}
+
+.lightbar-ufo-scene {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.lightbar-ufo-scene svg {
+  overflow: visible;
+}
+
+.lightbar-ufo-alien-wave {
+  transform-box: view-box;
+  transform-origin: 64px 65px;
+  animation: lightbarAlienWave 0.9s ease-in-out infinite alternate;
+}
+
+.lightbar-ufo-smoke {
+  fill: #efe9fb;
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: lightbarUfoSmoke 2.4s ease-out infinite;
+}
+
+.lightbar-ufo-smoke--tiny {
+  animation-duration: 2.9s;
+  animation-delay: -0.8s;
+}
+
+.lightbar-ufo-sparkle {
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: lightbarUfoSparkle 2.6s ease-in-out infinite;
+}
+
+.lightbar-ufo-light {
+  position: absolute;
+  width: 4px;
+  height: 4px;
+  margin: -2px 0 0 -2px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow:
+    0 0 5px 1px var(--bottom),
+    0 0 12px 3px var(--bottom),
+    0 0 2px 0.5px #fff;
+  opacity: 0.35;
+  animation: lightbarUfoLight 2.8s ease-in-out infinite;
+}
+
+@keyframes lightbarUfoBeam {
+  0%,
+  100% {
+    opacity: 0.74;
+    transform: translateX(-50%) scaleX(0.95);
+  }
+
+  50% {
+    opacity: 0.98;
+    transform: translateX(-50%) scaleX(1.04);
+  }
+}
+
+@keyframes lightbarUfoBeamCore {
+  0%,
+  100% {
+    opacity: 0.84;
+    transform: translateX(-50%) scaleX(0.94);
+  }
+
+  50% {
+    opacity: 1;
+    transform: translateX(-50%) scaleX(1.03);
+  }
+}
+
+@keyframes lightbarUfoAbduct {
+  0% {
+    opacity: 0;
+    transform: translate(var(--mote-x, 0px), calc(var(--ufo-h) + 136px)) scale(0.65);
+  }
+
+  12% {
+    opacity: 1;
+  }
+
+  70% {
+    opacity: 0.85;
+  }
+
+  100% {
+    opacity: 0;
+    transform: translate(calc(var(--mote-x, 0px) * 0.08), calc(var(--ufo-h) * 0.52)) scale(1.18);
+  }
+}
+
+@keyframes lightbarAlienWave {
+  from {
+    transform: rotate(-12deg);
+  }
+
+  to {
+    transform: rotate(22deg);
+  }
+}
+
+@keyframes lightbarUfoSmoke {
+  0% {
+    opacity: 0.2;
+    transform: translate(0, 0) scale(0.45);
+  }
+
+  18% {
+    opacity: 0.8;
+  }
+
+  65% {
+    opacity: 0.45;
+  }
+
+  100% {
+    opacity: 0;
+    transform: translate(4px, -17px) scale(1.5);
+  }
+}
+
+@keyframes lightbarUfoSparkle {
+  0%,
+  100% {
+    opacity: 0;
+    transform: scale(0.4) rotate(0deg);
+  }
+
+  50% {
+    opacity: 0.95;
+    transform: scale(1.15) rotate(22deg);
+  }
+}
+
+@keyframes lightbarUfoLight {
+  0%,
+  100% {
+    opacity: 0.3;
+    transform: scale(0.85);
+  }
+
+  50% {
+    opacity: 1;
+    transform: scale(1.25);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lightbar-ufo-beam,
+  .lightbar-ufo-beam-core,
+  .lightbar-ufo-mote,
+  .lightbar-ufo-light,
+  .lightbar-ufo-alien-wave,
+  .lightbar-ufo-smoke,
+  .lightbar-ufo-sparkle {
+    animation: none;
+  }
 }
 
 .lightbar canvas {

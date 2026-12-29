@@ -15,7 +15,7 @@ export interface LanguageStore {
 export const useLanguageStore = create(
   persist(
     immer<LanguageStore>((set) => ({
-      language: "zh",
+      language: "en",
       setLanguage(v) {
         set((s) => {
           s.language = v;

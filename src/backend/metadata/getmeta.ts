@@ -31,6 +31,7 @@ export function formatTMDBMetaResult(details: TMDBShowData | TMDBMovieData, type
       object_type: mediaTypeToTMDB(type),
       poster: getMediaPoster(movie.poster_path) ?? undefined,
       original_release_date: new Date(movie.release_date),
+      original_language: movie.original_language,
     };
   }
   if (type === MWMediaType.SERIES) {
@@ -39,6 +40,7 @@ export function formatTMDBMetaResult(details: TMDBShowData | TMDBMovieData, type
       id: details.id,
       title: show.name,
       object_type: mediaTypeToTMDB(type),
+      original_language: show.original_language,
       seasons: show.seasons.map((v) => ({
         id: v.id,
         season_number: v.season_number,
@@ -52,7 +54,10 @@ export function formatTMDBMetaResult(details: TMDBShowData | TMDBMovieData, type
   throw new Error("unsupported type");
 }
 
-export async function getMetaFromId(type: MWMediaType, id: string, seasonId?: string): Promise<DetailedMeta | null> {
+const mediaMetaCache = new Map<string, { value: DetailedMeta | null; expiresAt: number }>();
+const mediaMetaRequests = new Map<string, Promise<DetailedMeta | null>>();
+
+async function fetchMetaFromId(type: MWMediaType, id: string, seasonId?: string): Promise<DetailedMeta | null> {
   const details = await getMediaDetails(id, mediaTypeToTMDB(type));
 
   if (!details) return null;
@@ -78,6 +83,11 @@ export async function getMetaFromId(type: MWMediaType, id: string, seasonId?: st
         title: selectedSeason.name,
         episodes,
       };
+
+      const nextSeason = seasons
+        .filter((season) => season.season_number > selectedSeason!.season_number && season.season_number > 0)
+        .sort((a, b) => a.season_number - b.season_number)[0];
+      if (nextSeason) void getEpisodes(details.id.toString(), nextSeason.season_number).catch(() => undefined);
     }
   }
 
@@ -91,6 +101,25 @@ export async function getMetaFromId(type: MWMediaType, id: string, seasonId?: st
     imdbId,
     tmdbId: id,
   };
+}
+
+export function getMetaFromId(type: MWMediaType, id: string, seasonId?: string): Promise<DetailedMeta | null> {
+  const key = `${type}:${id}:${seasonId ?? "default"}`;
+  const cached = mediaMetaCache.get(key);
+  if (cached && cached.expiresAt > Date.now()) return Promise.resolve(cached.value);
+  if (cached) mediaMetaCache.delete(key);
+
+  const pending = mediaMetaRequests.get(key);
+  if (pending) return pending;
+
+  const request = fetchMetaFromId(type, id, seasonId)
+    .then((value) => {
+      mediaMetaCache.set(key, { value, expiresAt: Date.now() + 10 * 60 * 1000 });
+      return value;
+    })
+    .finally(() => mediaMetaRequests.delete(key));
+  mediaMetaRequests.set(key, request);
+  return request;
 }
 
 export async function getLegacyMetaFromId(type: MWMediaType, id: string, seasonId?: string): Promise<DetailedMeta | null> {

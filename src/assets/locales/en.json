@@ -1,20 +1,20 @@
 {
   "about": {
-    "description": "movie-web is a web application that searches the internet for streams. The team aims for a mostly minimalistic approach to consuming content.",
+    "description": "Papi TV is a web application that searches the internet for streams. The team aims for a mostly minimalistic approach to consuming content.",
     "faqTitle": "Common questions",
     "q1": {
-      "body": "movie-web does not host any content. When you click on something to watch, the internet is searched for the selected media (On the loading screen and in the 'video sources' tab you can see which source you're using). Media never gets uploaded by movie-web, everything is through this searching mechanism.",
+      "body": "Papi TV does not host any content. When you click on something to watch, the internet is searched for the selected media (On the loading screen and in the 'video sources' tab you can see which source you're using). Media never gets uploaded by Papi TV, everything is through this searching mechanism.",
       "title": "Where does the content come from?"
     },
     "q2": {
-      "body": "It's not possible to request a show or movie, movie-web does not manage any content. All content is viewed through sources on the internet.",
+      "body": "It's not possible to request a show or movie, Papi TV does not manage any content. All content is viewed through sources on the internet.",
       "title": "Where can I request a show or movie?"
     },
     "q3": {
       "body": "Our search results are powered by The Movie Database (TMDB) and display regardless of whether our sources actually have the content.",
       "title": "The search results display the show or movie, why can't I play it?"
     },
-    "title": "About movie-web"
+    "title": "About Papi TV"
   },
   "actions": {
     "copied": "Copied",
@@ -72,6 +72,77 @@
       "title": "Confirm your passphrase"
     }
   },
+  "browse": {
+    "categories": {
+      "nowMovie": "In cinemas",
+      "nowTv": "Airing today",
+      "popular": "Popular",
+      "top": "Top rated",
+      "trending": "Trending"
+    },
+    "empty": "Nothing here yet — try another category or genre.",
+    "failed": "Couldn't load this list. Try again.",
+    "genresHint": "Pick one to narrow the list — tap it again to clear.",
+    "genresTitle": "Genres",
+    "loadMore": "Show more",
+    "loading": "Loading titles…",
+    "retry": "Try again",
+    "subtitle": "Movies and TV shows by what's hot, the top rated, and every genre.",
+    "title": "Browse",
+    "types": {
+      "movie": "Movies",
+      "show": "TV shows"
+    }
+  },
+  "download": {
+    "files": {
+      "cancelled": "Share sheet closed. Tap the button again whenever you're ready.",
+      "deploy": "Open the deploy page",
+      "direct": "or open the ZIP link directly",
+      "downloaded": "ZIP download started.",
+      "failed": "Couldn't prepare the ZIP. Try the direct ZIP link below.",
+      "hint": "The whole app is one folder. Take the build with you and drag it onto Netlify Drop to host your own copy.",
+      "preparing": "Preparing the ZIP…",
+      "preparingShort": "Preparing ZIP…",
+      "shared": "Pick Save to Files in the share sheet to keep the ZIP.",
+      "sharing": "Opening the share sheet…",
+      "title": "Download or host it yourself",
+      "zip": "Download the app files (ZIP)"
+    },
+    "install": {
+      "button": "Install app",
+      "dismissed": "Install was dismissed. You can try again any time.",
+      "hint": "No app store needed — it runs full screen with its own icon, and your history, list and ratings stay on this device.",
+      "installed": "Papi TV is installed on this device. You are using the app now.",
+      "installing": "Opening the install prompt…",
+      "iosSteps": "On iPhone or iPad: tap Share, then choose “Add to Home Screen”.",
+      "otherSteps": "Open your browser menu and choose “Install app” or “Add to Home screen”.",
+      "shareButton": "Share this page",
+      "title": "Install on this device"
+    },
+    "owner": {
+      "active": "Owner access is on for this device.",
+      "checking": "Checking…",
+      "forget": "Forget this device",
+      "hint": "Enter your owner key to see the build download and the deploy page. Only this device remembers it.",
+      "invalid": "That owner key didn't work.",
+      "link": "Owner access",
+      "placeholder": "Owner key",
+      "title": "Owner access",
+      "unlock": "Unlock"
+    },
+    "share": {
+      "copied": "Link copied",
+      "copy": "Copy link",
+      "copyFailed": "Copying is blocked in this browser. Select the link above to copy it.",
+      "hint": "Send this page to a friend — they can install it the same way.",
+      "shareButton": "Share the link",
+      "shareText": "Watch and get picks for your taste on Papi TV",
+      "title": "Share Papi TV"
+    },
+    "subtitle": "Put Papi TV on your phone, tablet or computer. It installs straight from the browser — full screen, your own icon, and everything you watch and rate stays in one app.",
+    "title": "Get Papi TV"
+  },
   "errors": {
     "badge": "It broke",
     "details": "Error details",
@@ -79,26 +150,70 @@
     "showError": "Show error details",
     "title": "We encountered an error!"
   },
+  "feedback": {
+    "categories": {
+      "feedback": "Feedback",
+      "recommendation": "Recommendation",
+      "suggestion": "Suggestion"
+    },
+    "form": {
+      "charCount": "{{count}} / {{max}}",
+      "failed": "Couldn't send that. Check your connection and try again.",
+      "kindLabel": "What is this about?",
+      "messageLabel": "Your message",
+      "messagePlaceholder": "Share a thought, a bug, a suggestion or something to add…",
+      "nameLabel": "Your name (optional)",
+      "namePlaceholder": "So the host knows who wrote it",
+      "sending": "Sending…",
+      "sent": "Thank you — your feedback was sent.",
+      "submit": "Send feedback"
+    },
+    "host": {
+      "checking": "Checking…",
+      "close": "Close",
+      "count": "{{count}} open",
+      "dismiss": "Dismiss feedback",
+      "empty": "No feedback yet.",
+      "hint": "Only you can see submissions from everyone.",
+      "invalid": "That code didn't work.",
+      "keyHint": "Enter your owner code to read and clear feedback.",
+      "keyPlaceholder": "Owner code",
+      "loadFailed": "Couldn't load the feedback inbox.",
+      "lock": "Lock",
+      "refresh": "Refresh",
+      "refreshing": "Refreshing…",
+      "removeFailed": "Couldn't remove that one. Try again.",
+      "retry": "Try again",
+      "title": "Host inbox",
+      "unlock": "Unlock"
+    },
+    "subtitle": "Tell us what's working, what isn't, or what you'd like to see next. Suggestions and recommendations are welcome.",
+    "title": "Feedback"
+  },
   "footer": {
     "legal": {
       "disclaimer": "Disclaimer",
-      "disclaimerText": "movie-web does not host any files, it merely links to 3rd party services. Legal issues should be taken up with the file hosts and providers. movie-web is not responsible for any media files shown by the video providers."
+      "disclaimerText": "Papi TV does not host any files, it merely links to 3rd party services. Legal issues should be taken up with the file hosts and providers. Papi TV is not responsible for any media files shown by the video providers."
     },
     "links": {
       "discord": "Discord",
       "dmca": "DMCA",
+      "download": "Get the app",
       "github": "GitHub"
     },
     "tagline": "Watch your favourite shows and movies with this open source streaming app."
   },
   "global": {
-    "name": "movie-web",
+    "name": "Papi TV",
     "pages": {
       "about": "About",
+      "browse": "Browse",
       "dmca": "DMCA",
+      "download": "Get the app",
+      "feedback": "Feedback",
       "login": "Login",
       "onboarding": "Setup",
-      "pagetitle": "{{title}} - movie-web",
+      "pagetitle": "{{title}} - Papi TV",
       "register": "Register",
       "settings": "Settings"
     }
@@ -109,6 +224,15 @@
     },
     "continueWatching": {
       "sectionTitle": "Continue Watching"
+    },
+    "forYou": {
+      "hint": "Rate movies and shows you have watched — tap ★ on any title to tune your picks.",
+      "loading": "Building your recommendations…",
+      "matchBadge": "{{percent}}%",
+      "matchTitle": "{{percent}}% match for you",
+      "title": "Recommended for you",
+      "topMovies": "Top movies",
+      "topShows": "Top TV shows"
     },
     "mediaList": {
       "stopEditing": "Stop editing"
@@ -137,6 +261,11 @@
         "default": "What would you like to watch tonight?",
         "extra": ["Tired? I hear The Exorcist is good."]
       }
+    },
+    "watchParty": {
+      "description": "Join a friend's watch party with a room code.",
+      "joinLabel": "Room code",
+      "title": "Watch party"
     }
   },
   "media": {
@@ -153,7 +282,10 @@
     },
     "menu": {
       "about": "About us",
+      "browse": "Browse",
       "donation": "Donate",
+      "download": "Get the app",
+      "feedback": "Feedback",
       "logout": "Log out",
       "register": "Sync to cloud",
       "settings": "Settings",
@@ -226,13 +358,35 @@
           "title": "Custom proxy"
         }
       },
-      "title": "Let's get you setup with movie-web"
+      "title": "Let's get you setup with Papi TV"
     }
   },
   "overlays": {
     "close": "Close"
   },
   "player": {
+    "watchParty": {
+      "connected": "Connected and in sync",
+      "connectionError": "Couldn't sync with the party. Reconnecting…",
+      "copyInvite": "Copy invite link",
+      "copyUnavailable": "Copying isn't available in this browser.",
+      "copied": "Invite link copied",
+      "create": "Create watch party",
+      "createFailed": "Couldn't create a watch party. Try again.",
+      "description": "Watch a movie or show together. Create a room or join with a code.",
+      "ended": "The host ended this watch party.",
+      "hostControls": "The host controls playback, speed, episodes, audio and subtitles.",
+      "join": "Join",
+      "joinFailed": "Couldn't join that room. Check the code and try again.",
+      "joinLabel": "Join with a room code",
+      "joining": "Joining…",
+      "leave": "Leave party",
+      "participants": "{{count}} watching together",
+      "reconnecting": "Reconnecting…",
+      "roomCode": "Share this 8-character room code",
+      "title": "Watch party",
+      "codePlaceholder": "AB12CD34"
+    },
     "back": {
       "default": "Back to home",
       "short": "Back"
@@ -240,13 +394,52 @@
     "casting": {
       "enabled": "Casting to device..."
     },
+    "connectToTv": {
+      "airplay": "AirPlay",
+      "button": "Connect to TV",
+      "checking": "Checking for TV casting support…",
+      "chromecast": "Chromecast / Google TV",
+      "connected": "Casting to TV",
+      "unavailable": "This browser hasn't exposed AirPlay or Google Cast. Try AirPlay in Safari or Google Cast in a compatible browser."
+    },
+    "animeMode": {
+      "sub": "Sub",
+      "dub": "Dub",
+      "failed": "Couldn't load the {{mode}} stream",
+      "switchTo": "Switch to {{mode}}",
+      "switching": "Switching to {{mode}}…"
+    },
+    "rate": {
+      "button": "Rate",
+      "hint": "Your stars train your recommendations. Tap a star to save.",
+      "match": "{{percent}}% match for you",
+      "matchLoading": "Checking how well this fits your taste…",
+      "meanings": {
+        "1": "ASSSS",
+        "2": "It's okay",
+        "3": "MID",
+        "4": "Really liked it",
+        "5": "STRAIGHT CINEMA"
+      },
+      "remove": "Remove rating",
+      "saved": "Saved — your recommendations just updated.",
+      "score": "{{count}}★",
+      "star": "Rate {{count}} out of 5",
+      "title": "Rate this title"
+    },
+    "loader": {
+      "almostDone": "Almost there…",
+      "checked": "{{done}} of {{total}} sources checked",
+      "checking": "Finding a source…",
+      "starting": "Waking up the sources…"
+    },
     "menus": {
       "downloads": {
-        "disclaimer": "Downloads are taken directly from the provider. movie-web does not have control over how the downloads are provided.",
+        "disclaimer": "Downloads are taken directly from the provider. Papi TV does not have control over how the downloads are provided.",
         "copyHlsPlaylist": "Copy HLS playlist link",
         "downloadSubtitle": "Download current subtitle",
         "downloadVideo": "Download video",
-        "hlsDisclaimer": "Downloads are taken directly from the provider. movie-web does not have control over how the downloads are provided.<br /><br />Please note that you are downloading an HLS playlist, <bold>it is not recommended to download if you are not familiar with advanced streaming formats</bold>. Try different sources for different formats.",
+        "hlsDisclaimer": "Downloads are taken directly from the provider. Papi TV does not have control over how the downloads are provided.<br /><br />Please note that you are downloading an HLS playlist, <bold>it is not recommended to download if you are not familiar with advanced streaming formats</bold>. Try different sources for different formats.",
         "onAndroid": {
           "1": "To download on Android, click the download button then, on the new page, <bold>tap and hold</bold> on the video, then select <bold>save</bold>.",
           "shortTitle": "Download / Android",
@@ -316,6 +509,7 @@
         "customizeLabel": "Customize",
         "offChoice": "Off",
         "settings": {
+          "autoDelay": "Auto delay",
           "backlink": "Custom subtitles",
           "delay": "Subtitle delay",
           "fixCapitals": "Fix capitalization"
@@ -370,27 +564,35 @@
       },
       "homeButton": "Go home",
       "text": "There was an error trying to play the media. Please try again.",
-      "title": "Failed to play video!"
+      "title": "Failed to play video!",
+      "tryAgain": "Try again"
     },
     "scraping": {
       "items": {
         "failure": "Error occurred",
         "notFound": "Doesn't have the video",
-        "pending": "Checking for videos..."
+        "pending": "Checking for videos...",
+        "unverifiedAudio": "Audio language could not be verified"
       },
       "notFound": {
         "badge": "Not found",
         "detailsButton": "Show details",
         "homeButton": "Go home",
+        "retryButton": "Search again",
         "text": "We have searched through our providers and cannot find the media you are looking for! We do not host the media and have no control over what is available. Please click 'Show details' below for more details.",
         "title": "We couldn't find that"
+      },
+      "noVerifiedEnglish": {
+        "badge": "English audio unavailable",
+        "title": "No verified English source",
+        "text": "We couldn't verify spoken English audio for any available source. Sources with unknown or non-English audio are blocked."
       },
       "extensionFailure": {
         "badge": "Extension disabled",
         "homeButton": "Go home",
         "enableExtension": "Enable extension",
         "title": "Please enable the extension",
-        "text": "You've installed the movie-web extension. To start using it, you need to enable the extension for this site."
+        "text": "You've installed the Papi TV extension. To start using it, you need to enable the extension for this site."
       }
     },
     "time": {
@@ -400,7 +602,7 @@
       "shortRemaining": "-{{timeLeft}}"
     },
     "turnstile": {
-      "description": "Please verify that you are human by completing the Captcha on the right. This is to keep movie-web safe!",
+      "description": "Please verify that you are human by completing the Captcha on the right. This is to keep Papi TV safe!",
       "error": "Failed to verify your humanity. Please try again.",
       "title": "We need to verify that you're human.",
       "verifyingHumanity": "Verifying your humanity..."
@@ -408,7 +610,7 @@
   },
   "screens": {
     "dmca": {
-      "text": "Welcome to movie-web's DMCA contact page! We respect intellectual property rights and want to address any copyright concerns swiftly. If you believe your copyrighted work has been improperly used on our platform, please send a detailed DMCA notice to the email below. Please include a description of the copyrighted material, your contact details, and a statement of good faith belief. We're committed to resolving these matters promptly and appreciate your cooperation in keeping movie-web a place that respects creativity and copyrights.",
+      "text": "Welcome to Papi TV's DMCA contact page! We respect intellectual property rights and want to address any copyright concerns swiftly. If you believe your copyrighted work has been improperly used on our platform, please send a detailed DMCA notice to the email below. Please include a description of the copyrighted material, your contact details, and a statement of good faith belief. We're committed to resolving these matters promptly and appreciate your cooperation in keeping Papi TV a place that respects creativity and copyrights.",
       "title": "DMCA"
     },
     "loadingApp": "Loading application",
@@ -505,7 +707,7 @@
       "title": "Connections",
       "workers": {
         "addButton": "Add new worker",
-        "description": "To make the application function, all traffic is routed through proxies. Enable this if you want to bring your own workers. <0>Instructions.</0>",
+        "description": "Use proxy workers for blocked source requests. You can also add compatible scraper catalogs as |type=api|https://your-provider-api. Keep at least one proxy worker configured. <0>Instructions.</0>",
         "emptyState": "No workers yet, add one below",
         "label": "Use custom proxy workers",
         "urlLabel": "Worker URLs",
@@ -548,5 +750,47 @@
       "title": "Subtitles"
     },
     "unsaved": "You have unsaved changes"
+  },
+  "title": {
+    "back": "Back",
+    "bookmark": "Bookmark",
+    "bookmarked": "Bookmarked",
+    "cast": "Cast",
+    "creator": "Created by",
+    "director": "Directed by",
+    "episodes": "Episodes",
+    "episodesCount_one": "{{count}} episode",
+    "episodesCount_other": "{{count}} episodes",
+    "episodesFailed": "Couldn't load the episodes for this season.",
+    "episodesLoading": "Loading episodes…",
+    "failed": "Couldn't load this title.",
+    "goHome": "Go home",
+    "loading": "Loading…",
+    "noEpisodes": "No episodes listed for this season.",
+    "noRecommendations": "No recommendations for this title yet.",
+    "notAired": "Not aired yet",
+    "overview": "Overview",
+    "recommendationsLoading": "Finding titles you might like…",
+    "recommended": "Recommended for you",
+    "resume": "Continue S{{season}} E{{episode}}",
+    "resumeBadge": "Continue",
+    "retry": "Try again",
+    "runtimeH": "{{hours}}h",
+    "runtimeHm": "{{hours}}h {{minutes}}m",
+    "runtimeM": "{{minutes}}m",
+    "season": "Season {{number}}",
+    "seasonsCount_one": "{{count}} season",
+    "seasonsCount_other": "{{count}} seasons",
+    "watch": "Watch",
+    "watchElsewhere": "Other ways to watch · {{region}}",
+    "watchOffers": {
+      "free": "Free",
+      "ads": "With ads",
+      "flatrate": "Subscription",
+      "rent": "Rent",
+      "buy": "Buy",
+      "store": "Rent or buy",
+      "all": "All providers"
+    }
   }
 }

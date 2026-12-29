@@ -6,25 +6,25 @@ import { usePlayerStore } from "@/stores/player/store";
 
 export function AutoPlayStart() {
   const display = usePlayerStore((s) => s.display);
-  const isPlaying = usePlayerStore((s) => s.mediaPlaying.isPlaying);
+  const isPaused = usePlayerStore((s) => s.mediaPlaying.isPaused);
   const isLoading = usePlayerStore((s) => s.mediaPlaying.isLoading);
-  const hasPlayedOnce = usePlayerStore((s) => s.mediaPlaying.hasPlayedOnce);
   const status = usePlayerStore((s) => s.status);
 
   const handleClick = useCallback(() => {
     display?.play();
   }, [display]);
 
-  if (hasPlayedOnce) return null;
-  if (isPlaying) return null;
+  if (!isPaused) return null;
   if (isLoading) return null;
   if (status !== playerStatus.PLAYING) return null;
 
   return (
-    <div
+    <button
+      type="button"
+      aria-label="Play"
       onClick={handleClick}
       className="group pointer-events-auto flex h-16 w-16 cursor-pointer items-center justify-center bg-video-autoPlay-background hover:bg-video-autoPlay-hover rounded-full text-white transition-[background-color,transform] hover:scale-125 active:scale-100">
       <Icon icon={Icons.PLAY} className="text-2xl transition-transform group-hover:scale-125" />
-    </div>
+    </button>
   );
 }

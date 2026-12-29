@@ -24,6 +24,7 @@ export function CastingInternal() {
   const time = usePlayerStore((s) => s.progress.time);
   const metaTitle = usePlayerStore((s) => s.meta?.title);
   const metaType = usePlayerStore((s) => s.meta?.type);
+  const metaOriginalLanguage = usePlayerStore((s) => s.meta?.originalLanguage);
 
   const dataRef = useRef({
     controller,
@@ -32,6 +33,7 @@ export function CastingInternal() {
     time,
     metaTitle,
     metaType,
+    metaOriginalLanguage,
     caption,
   });
   useEffect(() => {
@@ -42,9 +44,10 @@ export function CastingInternal() {
       time,
       metaTitle,
       metaType,
+      metaOriginalLanguage,
       caption,
     };
-  }, [controller, player, instance, time, metaTitle, metaType, caption]);
+  }, [controller, player, instance, time, metaTitle, metaType, metaOriginalLanguage, caption]);
 
   useEffect(() => {
     if (isCasting) {
@@ -57,6 +60,7 @@ export function CastingInternal() {
         newDisplay.setMeta({
           title: dataRef.current.metaTitle ?? "",
           type: mediaItemTypeToMediaType(dataRef.current.metaType ?? "movie"),
+          originalLanguage: dataRef.current.metaOriginalLanguage,
         });
         newDisplay.setCaption(dataRef.current.caption);
         setDisplay(newDisplay);
@@ -73,8 +77,9 @@ export function CastingInternal() {
     display?.setMeta({
       title: dataRef.current.metaTitle ?? "",
       type: mediaItemTypeToMediaType(dataRef.current.metaType ?? "movie"),
+      originalLanguage: dataRef.current.metaOriginalLanguage,
     });
-  }, [metaTitle, metaType, display]);
+  }, [metaTitle, metaType, metaOriginalLanguage, display]);
 
   useEffect(() => {
     if (!available) return;

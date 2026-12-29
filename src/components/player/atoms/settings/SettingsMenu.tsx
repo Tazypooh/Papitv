@@ -10,7 +10,7 @@ import { useOverlayRouter } from "@/hooks/useOverlayRouter";
 import { usePlayerStore } from "@/stores/player/store";
 import { qualityToString } from "@/stores/player/utils/qualities";
 import { useSubtitleStore } from "@/stores/subtitles";
-import { getPrettyLanguageNameFromLocale } from "@/utils/language";
+import { getAudioTrackDisplayName, getPrettyLanguageNameFromLocale } from "@/utils/language";
 
 export function SettingsMenu({ id }: { id: string }) {
   const { t } = useTranslation();
@@ -32,7 +32,7 @@ export function SettingsMenu({ id }: { id: string }) {
     : undefined;
 
   const selectedAudioLanguagePretty = currentAudioTrack
-    ? (getPrettyLanguageNameFromLocale(currentAudioTrack.language) ?? t("player.menus.subtitles.unknownLanguage"))
+    ? getAudioTrackDisplayName(currentAudioTrack, t("player.menus.subtitles.unknownLanguage"))
     : undefined;
 
   const source = usePlayerStore((s) => s.source);

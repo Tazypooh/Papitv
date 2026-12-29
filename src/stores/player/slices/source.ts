@@ -1,4 +1,4 @@
-import { ScrapeMedia } from "@davidmorgan/providers";
+import { ScrapeMedia } from "@movie-web/providers";
 
 import { MakeSlice } from "@/stores/player/slices/types";
 import { SourceQuality, SourceSliceSource, selectQuality } from "@/stores/player/utils/qualities";
@@ -26,6 +26,7 @@ export interface PlayerMeta {
   title: string;
   tmdbId: string;
   imdbId?: string;
+  originalLanguage?: string;
   releaseYear: number;
   poster?: string;
   episodes?: PlayerMetaEpisode[];
@@ -37,6 +38,8 @@ export interface PlayerMeta {
   };
 }
 
+export type ScrapeMediaWithOriginalLanguage = ScrapeMedia & { originalLanguage?: string };
+
 export interface Caption {
   id: string;
   language: string;
@@ -47,6 +50,7 @@ export interface Caption {
 export interface CaptionListItem {
   id: string;
   language: string;
+  label?: string;
   url: string;
   needsProxy: boolean;
   hls?: boolean;
@@ -74,6 +78,7 @@ export interface SourceSlice {
   meta: PlayerMeta | null;
   setStatus(status: PlayerStatus): void;
   setSource(stream: SourceSliceSource, captions: CaptionListItem[], startAt: number): void;
+  setCaptionList(captions: CaptionListItem[]): void;
   switchQuality(quality: SourceQuality): void;
   setMeta(meta: PlayerMeta, status?: PlayerStatus): void;
   setCaption(caption: Caption | null): void;
@@ -82,13 +87,14 @@ export interface SourceSlice {
   redisplaySource(startAt: number): void;
 }
 
-export function metaToScrapeMedia(meta: PlayerMeta): ScrapeMedia {
+export function metaToScrapeMedia(meta: PlayerMeta): ScrapeMediaWithOriginalLanguage {
   if (meta.type === "show") {
     if (!meta.episode || !meta.season) throw new Error("missing show data");
     return {
       title: meta.title,
       releaseYear: meta.releaseYear,
       tmdbId: meta.tmdbId,
+      originalLanguage: meta.originalLanguage,
       type: "show",
       imdbId: meta.imdbId,
       episode: meta.episode,
@@ -100,6 +106,7 @@ export function metaToScrapeMedia(meta: PlayerMeta): ScrapeMedia {
     title: meta.title,
     releaseYear: meta.releaseYear,
     tmdbId: meta.tmdbId,
+    originalLanguage: meta.originalLanguage,
     type: "movie",
     imdbId: meta.imdbId,
   };
@@ -144,7 +151,13 @@ export const createSourceSlice: MakeSlice<SourceSlice> = (set, get) => ({
       s.caption.selected = caption;
     });
   },
+  setCaptionList(captions) {
+    set((s) => {
+      s.captionList = captions;
+    });
+  },
   setSource(stream: SourceSliceSource, captions: CaptionListItem[], startAt: number) {
+    if (!stream.audioProof) throw new Error("Audio language information is missing");
     let qualities: string[] = [];
     if (stream.type === "file") qualities = Object.keys(stream.qualities);
     const qualityPreferences = useQualityStore.getState();

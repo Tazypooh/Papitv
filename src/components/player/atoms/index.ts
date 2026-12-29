@@ -1,6 +1,7 @@
 export * from "./Pause";
 export * from "./Fullscreen";
 export * from "./Pip";
+export * from "./ConnectToTV";
 export * from "./ProgressBar";
 export * from "./Skips";
 export * from "./Time";
@@ -16,3 +17,5 @@ export * from "./VolumeChangedPopout";
 export * from "./NextEpisodeButton";
 export * from "./Chromecast";
 export * from "./CastingNotification";
+export * from "./DubSubControl";
+export * from "./SubtitleFixControl";

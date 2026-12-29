@@ -33,6 +33,13 @@ export const createDisplaySlice: MakeSlice<DisplaySlice> = (set, get) => ({
         s.mediaPlaying.hasPlayedOnce = true;
         s.mediaPlaying.isPaused = false;
         s.mediaPlaying.isPlaying = true;
+        // A stream that starts playing after a transient media-element error
+        // (for example a native HLS attempt handing over to hls.js) must not
+        // stay stuck behind the playback error screen.
+        if (s.status === playerStatus.PLAYBACK_ERROR && s.interface.error?.type === "htmlvideo") {
+          s.status = playerStatus.PLAYING;
+          s.interface.error = undefined;
+        }
       }),
     );
     newDisplay.on("fullscreen", (isFullscreen) =>
@@ -112,6 +119,7 @@ export const createDisplaySlice: MakeSlice<DisplaySlice> = (set, get) => ({
     });
   },
   reset() {
+    get().display?.setAudioPreference(null);
     get().display?.load({
       source: null,
       startAt: 0,
@@ -121,6 +129,14 @@ export const createDisplaySlice: MakeSlice<DisplaySlice> = (set, get) => ({
     set((s) => {
       s.status = playerStatus.IDLE;
       s.meta = null;
+      s.source = null;
+      s.sourceId = null;
+      s.audioTracks = [];
+      s.currentAudioTrack = null;
+      s.interface.error = undefined;
+      s.mediaPlaying.hasPlayedOnce = false;
+      s.mediaPlaying.isPlaying = false;
+      s.mediaPlaying.isPaused = true;
       s.thumbnails.images = [];
       s.progress.time = 0;
       s.progress.duration = 0;

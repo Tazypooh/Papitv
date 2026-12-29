@@ -1,14 +1,33 @@
-import { MetaOutput, NotFoundError, ScrapeMedia } from "@davidmorgan/providers";
+import { MetaOutput, NotFoundError, ScrapeMedia } from "@movie-web/providers";
 import { jwtDecode } from "jwt-decode";
 
 import { mwFetch } from "@/backend/helpers/fetch";
 import { getTurnstileToken, isTurnstileInitialized } from "@/stores/turnstile";
 
+export interface RemoteProviderApi {
+  url: string;
+  metadata: MetaOutput[];
+}
+
 let metaDataCache: MetaOutput[] | null = null;
+let metadataApiSignature: string | null = null;
+let remoteProviderApis: RemoteProviderApi[] = [];
 let token: null | string = null;
 
 export function setCachedMetadata(data: MetaOutput[]) {
   metaDataCache = data;
+}
+
+export function mergeProviderMetadata(...groups: MetaOutput[][]): MetaOutput[] {
+  const metadata = new Map<string, MetaOutput>();
+  groups.forEach((group) => {
+    group.forEach((entry) => metadata.set(`${entry.type}:${entry.id}`, entry));
+  });
+  return [...metadata.values()];
+}
+
+export function mergeCachedMetadata(data: MetaOutput[]) {
+  metaDataCache = mergeProviderMetadata(metaDataCache ?? [], data);
 }
 
 export function getCachedMetadata(): MetaOutput[] {
@@ -31,10 +50,45 @@ function getTokenIfValid(): null | string {
   return null;
 }
 
-export async function fetchMetadata(base: string) {
-  if (metaDataCache) return;
-  const data = await mwFetch<MetaOutput[][]>(`${base}/metadata`);
-  metaDataCache = data.flat();
+export async function fetchMetadata(bases: string[]) {
+  const urls = [...new Set(bases.map((base) => base.replace(/\/+$/, "")).filter(Boolean))];
+  const signature = urls.join("\n");
+  if (metadataApiSignature === signature) return;
+
+  remoteProviderApis = [];
+  metaDataCache = null;
+  if (urls.length === 0) {
+    metadataApiSignature = signature;
+    return;
+  }
+
+  const results = await Promise.allSettled(
+    urls.map(async (url) => ({
+      url,
+      metadata: (await mwFetch<MetaOutput[][]>(`${url}/metadata`)).flat(),
+    })),
+  );
+  let firstError: unknown;
+  results.forEach((result) => {
+    if (result.status === "fulfilled") remoteProviderApis.push(result.value);
+    else firstError ??= result.reason;
+  });
+
+  if (remoteProviderApis.length === 0) throw firstError ?? new Error("No provider API metadata available");
+  metaDataCache = mergeProviderMetadata(...remoteProviderApis.map((api) => api.metadata));
+  metadataApiSignature = results.every((result) => result.status === "fulfilled") ? signature : null;
+}
+
+export function getRemoteProviderApis(): RemoteProviderApi[] {
+  return remoteProviderApis;
+}
+
+export function getProviderApiUrlForSource(sourceId: string): string | null {
+  return remoteProviderApis.find((api) => api.metadata.some((entry) => entry.type === "source" && entry.id === sourceId))?.url ?? null;
+}
+
+export function getProviderApiUrlForEmbed(embedId: string): string | null {
+  return remoteProviderApis.find((api) => api.metadata.some((entry) => entry.type === "embed" && entry.id === embedId))?.url ?? null;
 }
 
 function scrapeMediaToQueryMedia(media: ScrapeMedia) {
@@ -65,7 +119,8 @@ function addQueryDataToUrl(url: URL, data: Record<string, string | undefined>) {
 }
 
 export function makeProviderUrl(base: string) {
-  const makeUrl = (p: string) => new URL(`${base}${p}`);
+  const normalizedBase = base.replace(/\/+$/, "");
+  const makeUrl = (p: string) => new URL(`${normalizedBase}${p}`);
   return {
     scrapeSource(sourceId: string, media: ScrapeMedia) {
       const url = makeUrl("/scrape/source");

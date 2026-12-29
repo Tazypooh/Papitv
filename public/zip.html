@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#120f1d" />
+    <title>Papi TV downloads</title>
+    <style>
+      :root {
+        color-scheme: dark;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 24px;
+        background: #120f1d;
+        color: #fff;
+        font-family: "Open Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+      }
+      main {
+        width: 100%;
+        max-width: 420px;
+      }
+      h1 {
+        margin: 0 0 8px;
+        font-size: 24px;
+      }
+      p {
+        margin: 0 0 24px;
+        color: #a5a2b0;
+        line-height: 1.45;
+      }
+      button,
+      a.button {
+        display: block;
+        width: 100%;
+        margin-bottom: 12px;
+        padding: 16px;
+        border: 0;
+        border-radius: 12px;
+        background: #ec4899;
+        color: #fff;
+        font-size: 16px;
+        font-weight: 600;
+        text-align: center;
+        text-decoration: none;
+      }
+      button {
+        cursor: pointer;
+      }
+      button:disabled {
+        opacity: 0.55;
+      }
+      button:focus-visible,
+      a.button:focus-visible {
+        outline: 2px solid #fff;
+        outline-offset: 3px;
+      }
+      #status {
+        margin-top: 16px;
+        margin-bottom: 0;
+        font-size: 14px;
+        color: #a5a2b0;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Papi TV Netlify deploy</h1>
+      <p>
+        On iPhone, tap Save ZIP to Files and choose Save to Files in the iOS share sheet. If nothing opens in this in-app browser, tap Copy ZIP link for Safari, open Safari, and paste the link into its address bar. Then open Netlify Drop and select the ZIP. Sign in first; Netlify builds the app and deploys its included proxy function.
+      </p>
+      <button id="save" type="button" disabled>Preparing ZIP…</button>
+      <button id="copy" type="button">Copy ZIP link for Safari</button>
+      <a class="button" id="direct" href="/papi-tv-netlify.zip" download="papi-tv-netlify.zip">Open ZIP directly</a>
+      <a class="button" href="https://app.netlify.com/drop">Open Netlify Drop</a>
+      <p id="status" aria-live="polite"></p>
+    </main>
+    <script>
+      (function () {
+        var button = document.getElementById("save");
+        var copyButton = document.getElementById("copy");
+        var direct = document.getElementById("direct");
+        var status = document.getElementById("status");
+        var file;
+
+        // The ZIP is owner-only: pass the owner key from this page's address
+        // ("?key=...") along to the ZIP request.
+        var ownerKey = new URLSearchParams(window.location.search).get("key") || "";
+        var zipHref = "/papi-tv-netlify.zip" + (ownerKey ? "?key=" + encodeURIComponent(ownerKey) : "");
+        if (direct) direct.href = zipHref;
+
+        copyButton.addEventListener("click", async function () {
+          var url = new URL(zipHref, window.location.href).href;
+          try {
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+              await navigator.clipboard.writeText(url);
+            } else {
+              var input = document.createElement("textarea");
+              input.value = url;
+              input.setAttribute("readonly", "");
+              input.style.position = "fixed";
+              input.style.opacity = "0";
+              document.body.appendChild(input);
+              input.select();
+              input.setSelectionRange(0, url.length);
+              var copied = document.execCommand("copy");
+              input.remove();
+              if (!copied) throw new Error("clipboard access is unavailable");
+            }
+            status.textContent = "Copied the ZIP link. Open Safari, paste it in the address bar, and go.";
+          } catch {
+            status.textContent = "Copy was blocked. Open this page in Safari, then tap Open ZIP directly.";
+          }
+        });
+
+        fetch(zipHref)
+          .then(function (response) {
+            if (!response.ok) throw new Error("HTTP " + response.status);
+            return response.blob();
+          })
+          .then(function (blob) {
+            file = new File([blob], "papi-tv-netlify.zip", { type: "application/zip" });
+            button.disabled = false;
+            button.textContent = "Save ZIP to Files";
+            status.textContent = "ZIP ready. If no share sheet opens, copy the link and paste it into Safari.";
+          })
+          .catch(function (error) {
+            button.textContent = "ZIP unavailable";
+            status.textContent = "Could not prepare the ZIP: " + error.message + ". Try Open ZIP directly in Safari.";
+          });
+
+        button.addEventListener("click", async function () {
+          if (!file) return;
+          if (!navigator.share || !navigator.canShare || !navigator.canShare({ files: [file] })) {
+            status.textContent = "File sharing is unavailable in this browser. Open this page in Safari to save the ZIP.";
+            return;
+          }
+
+          status.textContent = "Opening the iOS share sheet. Choose Save to Files.";
+          try {
+            await navigator.share({ files: [file], title: "Papi TV Netlify ZIP" });
+            status.textContent = "If you chose Save to Files, find the ZIP in Files.";
+          } catch (error) {
+            status.textContent = error && error.name === "AbortError"
+              ? "Share sheet closed without saving. Tap Save ZIP to Files to try again."
+              : "Could not open the share sheet. Open this page in Safari and use Open ZIP directly.";
+          }
+        });
+      })();
+    </script>
+  </body>
+</html>

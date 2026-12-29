@@ -34,7 +34,12 @@ export const useQualityStore = create(
     })),
     {
       name: "__MW::quality",
-      merge: (persisted, current) => merge({}, current, persisted),
+      merge: (persisted, current) => {
+        const merged = merge({}, current, persisted);
+        merged.quality.automaticQuality = true;
+        merged.quality.lastChosenQuality = null;
+        return merged;
+      },
     },
   ),
 );

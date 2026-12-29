@@ -74,6 +74,24 @@ html[data-no-scroll] body {
   height: 100dvh;
 }
 
+.player-fullscreen-root:fullscreen,
+.player-fullscreen-root:-webkit-full-screen,
+.player-fullscreen-root.player-pseudo-fullscreen {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  width: 100vw;
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+  background: #000;
+}
+
+html.player-pseudo-fullscreen-active,
+html.player-pseudo-fullscreen-active body {
+  overflow: hidden;
+}
+
 .min-h-screen {
   min-height: 100vh;
   min-height: 100dvh;
@@ -84,7 +102,7 @@ https://toughengineer.github.io/demo/slider-styler*/
 :root {
   --slider-height: 0.25rem;
   --slider-border-radius: 1em;
-  --slider-progress-background: #8652bb;
+  --slider-progress-background: #EC4899;
 }
 
 input[type="range"].styled-slider {
@@ -237,4 +255,304 @@ input[type="range"].styled-slider.slider-progress::-ms-fill-lower {
   /* default - otherwise it overwrites*/
   transform: translate(var(--tw-translate-x), var(--tw-translate-y)) rotate(var(--tw-rotate)) skewX(var(--tw-skew-x)) skewY(var(--tw-skew-y))
     scaleX(var(--tw-scale-x)) scaleY(var(--tw-scale-y)) !important;
+}
+
+/* Pimp-walk loading screen: a kiwi in a fur coat, wide-brim hat and gold cane doing his strut */
+.pimp-loader {
+  position: relative;
+  width: 200px;
+  height: 200px;
+  transform: scale(0.72);
+  transform-origin: center center;
+  margin: -28px;
+  pointer-events: none;
+}
+
+.pimp-loader svg {
+  position: absolute;
+  top: 0;
+  left: 0;
+  overflow: visible;
+}
+
+.pimp-ground {
+  translate: -140px 0;
+  rotate: 10deg;
+  z-index: -1;
+  filter: blur(0.5px) drop-shadow(1px 3px 5px #000000);
+  opacity: 0.3;
+  animation: pimp-scroll 5s infinite linear;
+}
+
+.pimp-leg-left {
+  translate: 30px 155px;
+  z-index: 2;
+  animation: pimp-lstep var(--pimp-dur, 1.2s) infinite ease-in-out;
+}
+
+.pimp-leg-right {
+  translate: 75px 135px;
+  z-index: 0;
+  animation: pimp-rstep var(--pimp-dur, 1.2s) infinite ease-in-out;
+  animation-delay: calc(var(--pimp-dur, 1.2s) / 2);
+}
+
+.pimp-body {
+  translate: 0 30px;
+  z-index: 3;
+  animation: pimp-bob var(--pimp-dur, 1.2s) infinite ease-in-out;
+}
+
+.pimp-head {
+  translate: 27px -30px;
+  z-index: 4;
+  animation: pimp-headbob var(--pimp-dur, 1.2s) infinite ease-in-out;
+}
+
+.pimp-cane {
+  translate: 124px 76px;
+  z-index: 5;
+  transform-origin: 20px 15px;
+  animation: pimp-cane-swing var(--pimp-dur, 1.2s) infinite ease-in-out;
+}
+
+.pimp-flap {
+  transform-box: fill-box;
+  transform-origin: 50% 0%;
+}
+
+.pimp-flap-left {
+  animation: pimp-flap-left var(--pimp-dur, 1.2s) infinite ease-in-out;
+}
+
+.pimp-flap-right {
+  animation: pimp-flap-right var(--pimp-dur, 1.2s) infinite ease-in-out;
+}
+
+.pimp-ember {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: pimp-ember var(--pimp-dur, 1.2s) infinite ease-in-out;
+}
+
+.pimp-puff {
+  fill: #e9e5f2;
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: pimp-smoke calc(var(--pimp-dur, 1.2s) * 2) infinite ease-out;
+  animation-delay: calc(var(--pimp-dur, 1.2s) * -1.5);
+}
+
+.pimp-puff:nth-child(2) {
+  animation-delay: calc(var(--pimp-dur, 1.2s) * -1);
+}
+
+.pimp-puff:nth-child(3) {
+  animation-delay: calc(var(--pimp-dur, 1.2s) * -0.5);
+}
+
+.pimp-puff:nth-child(4) {
+  animation-delay: 0s;
+}
+
+.pimp-sparkle {
+  fill: #fde68a;
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: pimp-sparkle var(--pimp-dur, 1.2s) infinite ease-in-out;
+}
+
+@keyframes pimp-sparkle {
+  0%,
+  100% {
+    opacity: 0;
+    transform: scale(0.4) rotate(0deg);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.15) rotate(25deg);
+  }
+}
+
+@keyframes pimp-bob {
+  0% {
+    transform: translateY(0) rotate(6deg);
+  }
+  20% {
+    transform: translateY(-4px) rotate(2deg);
+  }
+  40% {
+    transform: translateY(0) rotate(-4deg);
+  }
+  50% {
+    transform: translateY(2px) rotate(-6deg);
+  }
+  65% {
+    transform: translateY(-3px) rotate(-1deg);
+  }
+  85% {
+    transform: translateY(1px) rotate(4deg);
+  }
+  100% {
+    transform: translateY(0) rotate(6deg);
+  }
+}
+
+@keyframes pimp-headbob {
+  0% {
+    transform: translateY(0) rotate(-4deg);
+  }
+  30% {
+    transform: translateY(1.5px) rotate(2deg);
+  }
+  50% {
+    transform: translateY(2px) rotate(5deg);
+  }
+  75% {
+    transform: translateY(0) rotate(1deg);
+  }
+  100% {
+    transform: translateY(0) rotate(-4deg);
+  }
+}
+
+@keyframes pimp-lstep {
+  0% {
+    transform: translateY(0) translateX(0) rotate(-6deg);
+  }
+  12% {
+    transform: translateY(-8px) translateX(8px) rotate(4deg);
+  }
+  28% {
+    transform: translateY(-17px) translateX(28px) rotate(34deg);
+  }
+  42% {
+    transform: translateY(-10px) translateX(42px) rotate(14deg);
+  }
+  58% {
+    transform: translateY(0) translateX(46px) rotate(-26deg);
+  }
+  78% {
+    transform: translateY(0) translateX(22px) rotate(-14deg);
+  }
+  100% {
+    transform: translateY(0) translateX(0) rotate(-6deg);
+  }
+}
+
+@keyframes pimp-rstep {
+  0% {
+    transform: translateY(0) translateX(0) rotate(-6deg);
+  }
+  14% {
+    transform: translateY(-7px) translateX(10px) rotate(6deg);
+  }
+  30% {
+    transform: translateY(-13px) translateX(30px) rotate(36deg);
+  }
+  45% {
+    transform: translateY(-8px) translateX(40px) rotate(12deg);
+  }
+  60% {
+    transform: translateY(0) translateX(36px) rotate(-28deg);
+  }
+  80% {
+    transform: translateY(0) translateX(14px) rotate(-14deg);
+  }
+  100% {
+    transform: translateY(0) translateX(0) rotate(-6deg);
+  }
+}
+
+@keyframes pimp-cane-swing {
+  0% {
+    transform: rotate(-16deg) translateY(0);
+  }
+  25% {
+    transform: rotate(-6deg) translateY(-3px);
+  }
+  50% {
+    transform: rotate(10deg) translateY(4px);
+  }
+  70% {
+    transform: rotate(16deg) translateY(6px);
+  }
+  85% {
+    transform: rotate(0deg) translateY(0);
+  }
+  100% {
+    transform: rotate(-16deg) translateY(0);
+  }
+}
+
+@keyframes pimp-flap-left {
+  0% {
+    transform: rotate(2deg) translateY(0);
+  }
+  50% {
+    transform: rotate(-2.5deg) translateY(-1.5px);
+  }
+  100% {
+    transform: rotate(2deg) translateY(0);
+  }
+}
+
+@keyframes pimp-flap-right {
+  0% {
+    transform: rotate(-2deg) translateY(0);
+  }
+  50% {
+    transform: rotate(2.5deg) translateY(-1.5px);
+  }
+  100% {
+    transform: rotate(-2deg) translateY(0);
+  }
+}
+
+@keyframes pimp-ember {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.75;
+    transform: scale(0.88);
+  }
+}
+
+@keyframes pimp-smoke {
+  0% {
+    opacity: 0.25;
+    transform: translate(0, 0) scale(0.45);
+  }
+  18% {
+    opacity: 0.75;
+  }
+  65% {
+    opacity: 0.45;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(16px, -44px) scale(1.8);
+  }
+}
+
+@keyframes pimp-scroll {
+  0% {
+    transform: translateY(25px) translateX(50px);
+    opacity: 0;
+  }
+  33% {
+    opacity: 0.3;
+  }
+  66% {
+    opacity: 0.3;
+  }
+  100% {
+    transform: translateY(-50px) translateX(-100px);
+    opacity: 0;
+  }
 }

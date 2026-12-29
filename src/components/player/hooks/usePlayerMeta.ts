@@ -29,6 +29,7 @@ export function usePlayerMeta() {
           poster: m.meta.poster,
           tmdbId: m.tmdbId ?? "",
           imdbId: m.imdbId,
+          originalLanguage: m.meta.originalLanguage,
           episodes: m.meta.seasonData.episodes.map((v) => ({
             number: v.number,
             title: v.title,
@@ -53,6 +54,7 @@ export function usePlayerMeta() {
           poster: m.meta.poster,
           tmdbId: m.tmdbId ?? "",
           imdbId: m.imdbId,
+          originalLanguage: m.meta.originalLanguage,
         };
       }
       setDirectMeta(playerMeta);

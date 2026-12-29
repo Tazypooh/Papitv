@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#120f1d" />
+    <title>Papi TV — Download</title>
+    <style>
+      :root {
+        color-scheme: dark;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        min-height: 100dvh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 24px;
+        background: #120f1d;
+        color: #f5f3fa;
+        font-family: -apple-system, BlinkMacSystemFont, "Open Sans", system-ui, sans-serif;
+      }
+      main {
+        width: 100%;
+        max-width: 420px;
+        text-align: center;
+      }
+      h1 {
+        margin: 0 0 6px;
+        font-size: 1.5rem;
+        font-weight: 700;
+      }
+      p {
+        margin: 0 0 22px;
+        color: #a9a3bd;
+        font-size: 0.95rem;
+        line-height: 1.45;
+      }
+      button.button,
+      a.button {
+        display: block;
+        width: 100%;
+        padding: 15px 20px;
+        border: 0;
+        border-radius: 999px;
+        background: #ec4899;
+        color: #ffffff;
+        font-family: inherit;
+        font-size: 1rem;
+        font-weight: 700;
+        text-align: center;
+        text-decoration: none;
+        cursor: pointer;
+      }
+      button.button:active,
+      a.button:active {
+        background: #db2777;
+      }
+      button.button:disabled {
+        opacity: 0.6;
+      }
+      a.fallback {
+        display: inline-block;
+        margin-top: 16px;
+        color: #a9a3bd;
+        font-size: 0.85rem;
+      }
+      #status {
+        min-height: 1.2em;
+        margin: 16px 0 0;
+        color: #a9a3bd;
+        font-size: 0.85rem;
+        line-height: 1.35;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Papi TV build</h1>
+      <p>Netlify drop bundle. Tap save, then pick Save to Files or AirDrop in the share sheet.</p>
+      <button class="button" id="share" type="button">Save papi-tv-netlify.zip</button>
+      <p id="status" role="status" aria-live="polite"></p>
+      <a class="fallback" id="direct" href="/papi-tv-netlify.zip" download="papi-tv-netlify.zip">or try the direct link</a>
+    </main>
+    <script>
+      // The ZIP is owner-only: pass the owner key from this page's address
+      // ("?key=...") along to the ZIP request.
+      var ownerKey = new URLSearchParams(window.location.search).get("key") || "";
+      var zipQuery = ownerKey ? "?key=" + encodeURIComponent(ownerKey) : "";
+      var zipUrl = "/papi-tv-netlify.zip" + zipQuery;
+      var zipName = "papi-tv-netlify.zip";
+      var directLink = document.getElementById("direct");
+      if (directLink) directLink.href = zipUrl;
+      var shareButton = document.getElementById("share");
+      var statusText = document.getElementById("status");
+
+      function setStatus(text) {
+        statusText.textContent = text;
+      }
+
+      function fallbackDownload(file) {
+        var url = URL.createObjectURL(file);
+        var link = document.createElement("a");
+        link.href = url;
+        link.download = zipName;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        setTimeout(function () {
+          URL.revokeObjectURL(url);
+        }, 60000);
+      }
+
+      shareButton.addEventListener("click", function () {
+        if (shareButton.disabled) return;
+        shareButton.disabled = true;
+        setStatus("Preparing zip…");
+        fetch(zipUrl, { cache: "no-store" })
+          .then(function (response) {
+            if (!response.ok) throw new Error("zip request failed (" + response.status + ")");
+            return response.blob();
+          })
+          .then(function (blob) {
+            var file = new File([blob], zipName, { type: "application/zip" });
+            if (navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
+              setStatus("Opening share sheet…");
+              return navigator.share({ files: [file], title: "Papi TV build" }).then(function () {
+                setStatus("Share sheet closed. Pick Save to Files to keep the zip.");
+              });
+            }
+            fallbackDownload(file);
+            setStatus("Download started.");
+          })
+          .catch(function (error) {
+            if (error && error.name === "AbortError") {
+              setStatus("Share cancelled.");
+              return;
+            }
+            setStatus("Share failed: " + (error && error.message ? error.message : String(error)));
+          })
+          .then(function () {
+            shareButton.disabled = false;
+          });
+      });
+    </script>
+  </body>
+</html>

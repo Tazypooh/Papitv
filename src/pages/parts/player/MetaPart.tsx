@@ -1,16 +1,16 @@
 import { useTranslation } from "react-i18next";
-import { useNavigate, useParams } from "react-router-dom";
+import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { useAsync } from "react-use";
 import type { AsyncReturnType } from "type-fest";
 
 import { isAllowedExtensionVersion } from "@/backend/extension/compatibility";
 import { extensionInfo, sendPage } from "@/backend/extension/messaging";
-import { fetchMetadata, setCachedMetadata } from "@/backend/helpers/providerApi";
+import { fetchMetadata, mergeCachedMetadata } from "@/backend/helpers/providerApi";
 import { DetailedMeta, getMetaFromId } from "@/backend/metadata/getmeta";
 import { decodeTMDBId } from "@/backend/metadata/tmdb";
 import { MWMediaType } from "@/backend/metadata/types/mw";
-import { getLoadbalancedProviderApiUrl } from "@/backend/providers/fetchers";
-import { getProviders } from "@/backend/providers/providers";
+import { getProviderApiUrls } from "@/utils/proxyUrls";
+import { getAvailableProviderMetadata } from "@/backend/providers/providers";
 import { Button } from "@/components/buttons/Button";
 import { Icons } from "@/components/Icon";
 import { IconPill } from "@/components/layout/IconPill";
@@ -38,6 +38,7 @@ export function MetaPart(props: MetaPartProps) {
     season?: string;
   }>();
   const navigate = useNavigate();
+  const location = useLocation();
 
   const { error, value, loading } = useAsync(async () => {
     const info = await extensionInfo();
@@ -47,17 +48,16 @@ export function MetaPart(props: MetaPartProps) {
       if (!info.hasPermission) throw new Error("extension-no-permission");
     }
 
-    // use api metadata or providers metadata
-    const providerApiUrl = getLoadbalancedProviderApiUrl();
-    if (providerApiUrl && !isValidExtension) {
+    // Keep the bundled browser-compatible providers available when remote metadata is stale or unavailable.
+    const bundledMetadata = getAvailableProviderMetadata();
+    if (!isValidExtension) {
       try {
-        await fetchMetadata(providerApiUrl);
+        await fetchMetadata(getProviderApiUrls());
       } catch (err) {
-        throw new Error("failed-api-metadata");
+        console.warn("Provider metadata is unavailable; using bundled providers", err);
       }
-    } else {
-      setCachedMetadata([...getProviders().listSources(), ...getProviders().listEmbeds()]);
     }
+    mergeCachedMetadata(bundledMetadata);
 
     // get media meta data
     let data: ReturnType<typeof decodeTMDBId> = null;
@@ -89,9 +89,10 @@ export function MetaPart(props: MetaPartProps) {
       if (!ep) ep = meta.meta.seasonData.episodes[0];
       epId = ep.id;
       if (params.season !== meta.meta.seasonData.id || params.episode !== ep.id) {
-        navigate(`/media/${params.media}/${meta.meta.seasonData.id}/${ep.id}`, {
-          replace: true,
-        });
+        navigate(
+          { pathname: `/media/${params.media}/${meta.meta.seasonData.id}/${ep.id}`, search: location.search },
+          { replace: true },
+        );
       }
     }
 

@@ -13,6 +13,21 @@ downloadCache.setCompare((a, b) => a === b);
 const expirySeconds = 24 * 60 * 60;
 
 /**
+ * OpenSubtitles' legacy download links are gzipped SRT/ASS files. Fetch them as
+ * bytes and inflate in the browser before they go through the SRT converter.
+ */
+async function fetchGzipCaption(url: string): Promise<string> {
+  const buffer = await proxiedFetch<ArrayBuffer>(url, { responseType: "arrayBuffer" });
+  if (typeof DecompressionStream === "undefined") throw new Error("gzip subtitles are not supported here");
+  const body = new Response(buffer).body;
+  if (!body) throw new Error("empty caption download");
+  const decompressor = new DecompressionStream("gzip") as unknown as ReadableWritablePair<Uint8Array, Uint8Array>;
+  const text = await new Response(body.pipeThrough(decompressor)).text();
+  if (!text) throw new Error("empty caption download");
+  return text;
+}
+
+/**
  * Always returns SRT
  */
 export async function downloadCaption(caption: CaptionListItem): Promise<string> {
@@ -20,6 +35,7 @@ export async function downloadCaption(caption: CaptionListItem): Promise<string>
   if (cached) return cached;
 
   let data: string | undefined;
+  const isGzip = caption.url.toLowerCase().split("?")[0].endsWith(".gz");
   if (caption.needsProxy) {
     if (isExtensionActiveCached()) {
       const extensionResponse = await sendExtensionRequest({
@@ -31,6 +47,8 @@ export async function downloadCaption(caption: CaptionListItem): Promise<string>
       }
 
       data = extensionResponse.response.body;
+    } else if (isGzip) {
+      data = await fetchGzipCaption(caption.url).catch(() => undefined);
     } else {
       data = await proxiedFetch<string>(caption.url, { responseType: "text" });
     }

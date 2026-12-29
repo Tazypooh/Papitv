@@ -23,6 +23,7 @@ export interface MediaCardProps {
   percentage?: number;
   closable?: boolean;
   onClose?: () => void;
+  matchPct?: number;
 }
 
 function checkReleased(media: MediaItem): boolean {
@@ -35,7 +36,7 @@ function checkReleased(media: MediaItem): boolean {
   return isReleased;
 }
 
-function MediaCardContent({ media, linkable, series, percentage, closable, onClose }: MediaCardProps) {
+function MediaCardContent({ media, linkable, series, percentage, closable, onClose, matchPct }: MediaCardProps) {
   const { t } = useTranslation();
   const percentageString = `${Math.round(percentage ?? 0).toFixed(0)}%`;
 
@@ -79,6 +80,13 @@ function MediaCardContent({ media, linkable, series, percentage, closable, onClo
           style={{
             backgroundImage: media.poster ? `url(${media.poster})` : undefined,
           }}>
+          {matchPct !== undefined ? (
+            <div
+              title={t("home.forYou.matchTitle", { percent: matchPct })}
+              className="absolute left-2 top-2 z-10 rounded-md bg-buttons-purple px-2 py-0.5 text-xs font-bold text-white shadow">
+              {t("home.forYou.matchBadge", { percent: matchPct })}
+            </div>
+          ) : null}
           {series ? (
             <div className={["absolute right-2 top-2 rounded-md bg-mediaCard-badge px-2 py-1 transition-colors"].join(" ")}>
               <p className={["text-center text-xs font-bold text-mediaCard-badgeText transition-colors", closable ? "" : "group-hover:text-white"].join(" ")}>
@@ -138,14 +146,7 @@ export function MediaCard(props: MediaCardProps) {
 
   const canLink = props.linkable && !props.closable && isReleased();
 
-  let link = canLink ? `/media/${encodeURIComponent(mediaItemToId(props.media))}` : "#";
-  if (canLink && props.series) {
-    if (props.series.season === 0 && !props.series.episodeId) {
-      link += `/${encodeURIComponent(props.series.seasonId)}`;
-    } else {
-      link += `/${encodeURIComponent(props.series.seasonId)}/${encodeURIComponent(props.series.episodeId)}`;
-    }
-  }
+  let link = canLink ? `/title/${encodeURIComponent(mediaItemToId(props.media))}` : "#";
 
   if (!canLink) return <span>{content}</span>;
   return (

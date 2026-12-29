@@ -1,4 +1,4 @@
-# movie-web
+# Papi TV
 
 <p align="center"><img align="center" width="280" src="./.github/logo-dark.svg#gh-dark-mode-only"/></p>
 <p align="center"><img align="center" width="280" src="./.github/logo-light.svg#gh-light-mode-only"/></p>
@@ -9,11 +9,11 @@
 </p>
 <br/><br/>
 
-# ⚡What is movie-web?
+# ⚡What is Papi TV?
 
-movie-web is a web app for watching movies easily.
+Papi TV is a web app for watching movies easily.
 
-This service works by displaying video files from third-party providers inside an intuitive and aesthetic user interface.
+The service displays video files from third-party providers inside an intuitive and aesthetic user interface.
 
 # 🔥Features
 

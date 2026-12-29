@@ -1,8 +1,6 @@
-import classNames from "classnames";
 import { useMemo } from "react";
 
-import { captionIsVisible, makeQueId, parseSubtitles, sanitize } from "@/components/player/utils/captions";
-import { Transition } from "@/components/utils/Transition";
+import { captionIsVisible, parseSubtitles, sanitize } from "@/components/player/utils/captions";
 import { usePlayerStore } from "@/stores/player/store";
 import { SubtitleStyling, useSubtitleStore } from "@/stores/subtitles";
 
@@ -10,7 +8,41 @@ const wordOverrides: Record<string, string> = {
   i: "I",
 };
 
-export function CaptionCue({ text, styling, overrideCasing }: { text?: string; styling: SubtitleStyling; overrideCasing: boolean }) {
+// Caption slots stay mounted for the whole playback so cue changes never add or
+// remove a layer over the video. Inserting/removing painted content on top of a
+// playing video makes WebKit and Chromium/Xbox Edge switch the video's
+// compositing mode for a few frames, which looks like the picture zooms in
+// while a cue is showing and back out when it ends.
+const CAPTION_SLOT_COUNT = 3;
+
+/**
+ * WebKit's compositor draws a video underneath a backdrop-filter layer at the
+ * wrong scale on iPhone and iPad, so the picture visibly zooms in while a
+ * caption is on screen and snaps back when it disappears. Keep the translucent
+ * background there and only use the blur elsewhere.
+ */
+function canBlurOverVideo(): boolean {
+  if (typeof navigator === "undefined") return true;
+  const userAgent = navigator.userAgent ?? "";
+  const touchMac = navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1;
+  const webkit =
+    /iP(?:hone|ad|od)/i.test(userAgent) ||
+    touchMac ||
+    (/Safari/i.test(userAgent) && !/Chrome|Chromium|CriOS|FxiOS|Android|Edg|OPR/i.test(userAgent));
+  return !webkit;
+}
+
+export function CaptionCue({
+  text,
+  styling,
+  overrideCasing,
+  visible = true,
+}: {
+  text?: string;
+  styling: SubtitleStyling;
+  overrideCasing: boolean;
+  visible?: boolean;
+}) {
   const parsedHtml = useMemo(() => {
     let textToUse = text;
     if (overrideCasing && text) {
@@ -35,14 +67,21 @@ export function CaptionCue({ text, styling, overrideCasing }: { text?: string; s
     return html;
   }, [text, overrideCasing]);
 
+  const shown = visible && !!text;
+
   return (
     <p
+      aria-hidden={!shown}
       className="pointer-events-none mb-1 select-none rounded px-4 py-1 text-center leading-normal [text-shadow:0_2px_4px_rgba(0,0,0,0.5)]"
       style={{
         color: styling.color,
         fontSize: `${(1.5 * styling.size).toFixed(2)}em`,
         backgroundColor: `rgba(0,0,0,${styling.backgroundOpacity.toFixed(2)})`,
-        backdropFilter: styling.backgroundBlur !== 0 ? `blur(${Math.floor(styling.backgroundBlur * 64)}px)` : "none",
+        backdropFilter: canBlurOverVideo() && styling.backgroundBlur !== 0 ? `blur(${Math.floor(styling.backgroundBlur * 64)}px)` : undefined,
+        opacity: shown ? 1 : 0,
+        transform: "translateZ(0)",
+        backfaceVisibility: "hidden",
+        WebkitBackfaceVisibility: "hidden",
       }}>
       <span
         // its sanitised a few lines up
@@ -71,11 +110,23 @@ export function SubtitleRenderer() {
     [parsedCaptions, videoTime, delay],
   );
 
+  const shown = visibileCaptions.slice(-CAPTION_SLOT_COUNT);
+  const firstSlot = CAPTION_SLOT_COUNT - shown.length;
+
   return (
-    <div>
-      {visibileCaptions.map(({ start, end, content }, i) => (
-        <CaptionCue key={makeQueId(i, start, end)} text={content} styling={styling} overrideCasing={overrideCasing} />
-      ))}
+    <div className="flex w-full flex-col items-center">
+      {Array.from({ length: CAPTION_SLOT_COUNT }, (_, slot) => {
+        const cue = slot >= firstSlot ? shown[slot - firstSlot] : undefined;
+        return (
+          <CaptionCue
+            key={slot}
+            text={cue?.content}
+            visible={!!cue}
+            styling={styling}
+            overrideCasing={overrideCasing}
+          />
+        );
+      })}
     </div>
   );
 }
@@ -89,11 +140,16 @@ export function SubtitleView(props: { controlsShown: boolean }) {
   if (captionAsTrack || !caption || isCasting) return null;
 
   return (
-    <Transition className="absolute inset-0 pointer-events-none" animation="slide-up" show>
+    <div className="absolute inset-0 pointer-events-none">
       <div
-        className={classNames(["text-white absolute flex w-full flex-col items-center transition-[bottom]", props.controlsShown ? "bottom-24" : "bottom-12"])}>
+        className={["text-white absolute flex w-full flex-col items-center", props.controlsShown ? "bottom-24" : "bottom-12"].join(" ")}
+        style={{
+          transform: "translateZ(0)",
+          backfaceVisibility: "hidden",
+          WebkitBackfaceVisibility: "hidden",
+        }}>
         <SubtitleRenderer />
       </div>
-    </Transition>
+    </div>
   );
 }

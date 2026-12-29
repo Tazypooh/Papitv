@@ -7,7 +7,9 @@ import { useDebounce } from "@/hooks/useDebounce";
 import { useSearchQuery } from "@/hooks/useSearchQuery";
 import { HomeLayout } from "@/pages/layouts/HomeLayout";
 import { BookmarksPart } from "@/pages/parts/home/BookmarksPart";
+import { ForYouPart } from "@/pages/parts/home/ForYouPart";
 import { HeroPart } from "@/pages/parts/home/HeroPart";
+import { WatchPartyPart } from "@/pages/parts/home/WatchPartyPart";
 import { WatchingPart } from "@/pages/parts/home/WatchingPart";
 import { SearchListPart } from "@/pages/parts/search/SearchListPart";
 import { SearchLoadingPart } from "@/pages/parts/search/SearchLoadingPart";
@@ -35,6 +37,17 @@ export function HomePage() {
   const { t } = useTranslation();
   const [showBg, setShowBg] = useState<boolean>(false);
   const searchParams = useSearchQuery();
+
+  useEffect(() => {
+    ["https://api.themoviedb.org", "https://api.tmdb.org", "https://image.tmdb.org"].forEach((href) => {
+      if (document.head.querySelector(`link[rel=\"preconnect\"][href=\"${href}\"]`)) return;
+      const link = document.createElement("link");
+      link.rel = "preconnect";
+      link.href = href;
+      link.crossOrigin = "anonymous";
+      document.head.appendChild(link);
+    });
+  }, []);
   const [search] = searchParams;
   const s = useSearch(search);
 
@@ -53,8 +66,10 @@ export function HomePage() {
           <SearchListPart searchQuery={search} />
         ) : (
           <>
+            <WatchPartyPart />
             <BookmarksPart />
             <WatchingPart />
+            <ForYouPart />
           </>
         )}
       </WideContainer>

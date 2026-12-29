@@ -1,4 +1,4 @@
-import { Stream } from "@davidmorgan/providers";
+import { Stream } from "@movie-web/providers";
 
 import { RULE_IDS, setDomainRule } from "@/backend/extension/messaging";
 

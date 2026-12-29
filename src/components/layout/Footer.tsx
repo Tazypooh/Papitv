@@ -7,8 +7,6 @@ import { Icon, Icons } from "@/components/Icon";
 import { BrandPill } from "@/components/layout/BrandPill";
 import { WideContainer } from "@/components/layout/WideContainer";
 import { shouldHaveDmcaPage } from "@/pages/Dmca";
-import { conf } from "@/setup/config";
-import { AdBanner } from "./AdBananer";
 
 // to and href are mutually exclusive
 type FooterLinkProps = RequireExactlyOne<
@@ -55,12 +53,21 @@ function Dmca() {
   );
 }
 
+function GetApp() {
+  const { t } = useTranslation();
+
+  return (
+    <FooterLink to="/download" icon={Icons.DOWNLOAD}>
+      {t("footer.links.download")}
+    </FooterLink>
+  );
+}
+
 export function Footer() {
   const { t } = useTranslation();
 
   return (
     <footer className="mt-16 border-t border-type-divider py-16 md:py-8 flex items-center justify-center">
-      <AdBanner dataAdFormat="fluid" dataFullWidthResponsive={false} dataAdSlot="1013737103" className="flex-auto"></AdBanner>
       <WideContainer ultraWide classNames="grid md:grid-cols-2 gap-16 md:gap-8 mx-0">
         <div>
           <div className="inline-block">
@@ -73,21 +80,16 @@ export function Footer() {
           <p className="mt-3">{t("footer.legal.disclaimerText")}</p>
         </div>
         <div className="flex flex-wrap gap-[0.5rem] -ml-3">
-          <FooterLink icon={Icons.GITHUB} href={conf().GITHUB_LINK}>
-            {t("footer.links.github")}
-          </FooterLink>
-          <FooterLink icon={Icons.DISCORD} href={conf().DISCORD_LINK}>
-            {t("footer.links.discord")}
-          </FooterLink>
+          <GetApp />
           <div className="inline md:hidden">
             <Dmca />
           </div>
         </div>
         <div className="hidden items-center justify-end md:flex -mr-3">
+          <GetApp />
           <Dmca />
         </div>
       </WideContainer>
-      <AdBanner dataAdFormat="fluid" dataFullWidthResponsive={false} dataAdSlot="1013737103" className="flex-auto"></AdBanner>
     </footer>
   );
 }

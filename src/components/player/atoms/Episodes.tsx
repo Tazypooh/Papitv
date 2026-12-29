@@ -132,20 +132,40 @@ function EpisodesView({
               <Menu.LinkTitle>
                 <div
                   className={classNames(
-                    "text-left flex items-center space-x-3 text-video-context-type-main",
+                    "text-left flex items-start space-x-3 text-video-context-type-main",
                     hasAired(ep.air_date) || ep.id === meta?.episode?.tmdbId ? "" : "text-opacity-25",
                   )}>
-                  <span
-                    className={classNames(
-                      "p-0.5 px-2 rounded inline bg-video-context-hoverColor",
-                      ep.id === meta?.episode?.tmdbId ? "text-white bg-opacity-100" : "bg-opacity-50",
-                      hasAired(ep.air_date) || ep.id === meta?.episode?.tmdbId ? "" : "!bg-opacity-25",
-                    )}>
-                    {t("player.menus.episodes.episodeBadge", {
-                      episode: ep.number,
-                    })}
-                  </span>
-                  <span className="line-clamp-1 break-all">{ep.title}</span>
+                  {ep.thumbnail || meta?.poster ? (
+                    <img
+                      src={ep.thumbnail ?? meta?.poster}
+                      alt=""
+                      loading="lazy"
+                      className={classNames(
+                        "h-12 w-20 flex-shrink-0 rounded object-cover bg-video-context-hoverColor",
+                        hasAired(ep.air_date) || ep.id === meta?.episode?.tmdbId ? "" : "opacity-25",
+                      )}
+                    />
+                  ) : (
+                    <div className="h-12 w-20 flex-shrink-0 rounded bg-video-context-hoverColor bg-opacity-50" />
+                  )}
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center space-x-2">
+                      <span
+                        className={classNames(
+                          "p-0.5 px-2 rounded inline bg-video-context-hoverColor",
+                          ep.id === meta?.episode?.tmdbId ? "text-white bg-opacity-100" : "bg-opacity-50",
+                          hasAired(ep.air_date) || ep.id === meta?.episode?.tmdbId ? "" : "!bg-opacity-25",
+                        )}>
+                        {t("player.menus.episodes.episodeBadge", {
+                          episode: ep.number,
+                        })}
+                      </span>
+                      <span className="line-clamp-1 break-all">{ep.title}</span>
+                    </div>
+                    {ep.description ? (
+                      <p className="mt-1 line-clamp-2 text-xs font-normal text-video-context-type-secondary">{ep.description}</p>
+                    ) : null}
+                  </div>
                 </div>
               </Menu.LinkTitle>
             </Menu.Link>

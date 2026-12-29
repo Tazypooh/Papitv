@@ -27,12 +27,23 @@ export async function canChangeVolume(): Promise<boolean> {
   return cachedVolumeResult;
 }
 
+export function isWebKitBrowser(): boolean {
+  if (typeof navigator === "undefined") return false;
+  const userAgent = navigator.userAgent ?? "";
+  const touchMac = navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1;
+  return (
+    /iP(?:hone|ad|od)/i.test(userAgent) ||
+    touchMac ||
+    (/Safari/i.test(userAgent) && !/Chrome|Chromium|CriOS|FxiOS|Android|Edg|OPR/i.test(userAgent))
+  );
+}
+
 export function canFullscreenAnyElement(): boolean {
   return fscreen.fullscreenEnabled;
 }
 
 export function canWebkitFullscreen(): boolean {
-  return canFullscreenAnyElement() || isSafari;
+  return canFullscreenAnyElement() || isWebKitBrowser();
 }
 
 export function canFullscreen(): boolean {
@@ -48,7 +59,10 @@ export function canWebkitPictureInPicture(): boolean {
 }
 
 export function canPlayHlsNatively(video: HTMLVideoElement): boolean {
-  if (Hls.isSupported()) return false; // no need to play natively
+  // Safari and iOS WebViews play HLS natively. Some WebViews only expose
+  // ManagedMediaSource (no standard MediaSource), where hls.js cannot reliably
+  // attach, so let the native player handle HLS there.
+  if (typeof MediaSource !== "undefined" && Hls.isSupported()) return false; // no need to play natively
   return !!video.canPlayType("application/vnd.apple.mpegurl");
 }
 

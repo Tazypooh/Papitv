@@ -1,52 +1,22 @@
-FROM node:20-alpine as build
+FROM node:20-alpine AS build
 WORKDIR /app
-ENV PNPM_HOME="/pnpm"
-ENV PATH="$PNPM_HOME:$PATH"
-RUN corepack enable
+RUN apk add --no-cache git zip && npm i -g pnpm@8.15.9
 
-COPY package.json ./
-COPY pnpm-lock.yaml ./
-RUN --mount=type=cache,id=pnpm,target=/pnpm/store pnpm install --frozen-lockfile
-
-ARG PWA_ENABLED="false"
-ARG GA_ID
-ARG APP_DOMAIN
-ARG OPENSEARCH_ENABLED="false"
-ARG TMDB_READ_API_KEY
-ARG CORS_PROXY_URL
-ARG DMCA_EMAIL
-ARG NORMAL_ROUTER="false"
-ARG BACKEND_URL
-ARG HAS_ONBOARDING="false"
-ARG ONBOARDING_CHROME_EXTENSION_INSTALL_LINK
-ARG ONBOARDING_PROXY_INSTALL_LINK
-ARG DISALLOWED_IDS
-ARG CDN_REPLACEMENTS
-ARG TURNSTILE_KEY
-ARG ALLOW_AUTOPLAY="false"
-
-ENV VITE_PWA_ENABLED=${PWA_ENABLED}
-ENV VITE_GA_ID=${GA_ID}
-ENV VITE_APP_DOMAIN=${APP_DOMAIN}
-ENV VITE_OPENSEARCH_ENABLED=${OPENSEARCH_ENABLED}
-ENV VITE_TMDB_READ_API_KEY=${TMDB_READ_API_KEY}
-ENV VITE_CORS_PROXY_URL=${CORS_PROXY_URL}
-ENV VITE_DMCA_EMAIL=${DMCA_EMAIL}
-ENV VITE_NORMAL_ROUTER=${NORMAL_ROUTER}
-ENV VITE_BACKEND_URL=${BACKEND_URL}
-ENV VITE_HAS_ONBOARDING=${HAS_ONBOARDING}
-ENV VITE_ONBOARDING_CHROME_EXTENSION_INSTALL_LINK=${ONBOARDING_CHROME_EXTENSION_INSTALL_LINK}
-ENV VITE_ONBOARDING_PROXY_INSTALL_LINK=${ONBOARDING_PROXY_INSTALL_LINK}
-ENV VITE_DISALLOWED_IDS=${DISALLOWED_IDS}
-ENV VITE_CDN_REPLACEMENTS=${CDN_REPLACEMENTS}
-ENV VITE_TURNSTILE_KEY=${TURNSTILE_KEY}
-ENV VITE_ALLOW_AUTOPLAY=${ALLOW_AUTOPLAY}
+COPY package.json pnpm-lock.yaml .npmrc ./
+RUN pnpm install --no-frozen-lockfile
 
 COPY . ./
-RUN pnpm run build
+RUN pnpm exec vitest run src/backend/providers/checkStream.test.ts src/backend/providers/startupQueue.test.ts src/backend/providers/audioVerification.test.ts src/backend/providers/fetchers.test.ts src/backend/providers/extraSources.test.ts src/backend/providers/providerOverrides.test.ts src/backend/providers/sourceHealth.test.ts src/backend/providers/sourceScout.test.ts src/backend/providers/runBest.test.ts src/backend/providers/subtitles.test.ts src/backend/metadata/tmdb.test.ts src/utils/subtitleWordSync.test.ts src/utils/audioPcm.test.ts src/utils/language.test.ts src/components/player/display/base.test.ts src/components/player/utils/audioMode.test.ts src/components/player/utils/hlsAudioAnalysis.test.ts server/hlsProxy.test.mjs server/netlifyProxy.test.mjs server/feedback.test.mjs server/proxyHeaders.test.mjs server/transcribe.test.mjs
+RUN zip -qr /tmp/papi-tv-netlify.zip . -x "node_modules" "node_modules/*" "dist" "dist/*" ".env" ".env/*" ".env.*" ".env.*/*"
+RUN pnpm run build:pwa
+RUN cp /tmp/papi-tv-netlify.zip /app/dist/
 
-# production environment
-FROM nginx:stable-alpine
-COPY --from=build /app/dist /usr/share/nginx/html
-EXPOSE 80
-CMD ["nginx", "-g", "daemon off;"]
+FROM node:20-alpine
+WORKDIR /app
+ENV NODE_ENV=production
+ENV PORT=8080
+COPY --from=build /app/dist ./dist
+COPY server.mjs ./server.mjs
+COPY server ./server
+EXPOSE 8080
+CMD ["node", "server.mjs"]

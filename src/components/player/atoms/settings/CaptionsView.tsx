@@ -17,7 +17,7 @@ import { useOverlayRouter } from "@/hooks/useOverlayRouter";
 import { CaptionListItem } from "@/stores/player/slices/source";
 import { usePlayerStore } from "@/stores/player/store";
 import { useSubtitleStore } from "@/stores/subtitles";
-import { getPrettyLanguageNameFromLocale, sortLangCodes } from "@/utils/language";
+import { getPrettyLanguageNameFromLocale, isEnglishLanguage, sortLangCodes } from "@/utils/language";
 
 export function CaptionOption(props: {
   countryCode?: string;
@@ -78,7 +78,7 @@ function useSubtitleList(subs: CaptionListItem[], searchQuery: string) {
   const { t: translate } = useTranslation();
   const unknownChoice = translate("player.menus.subtitles.unknownLanguage");
   return useMemo(() => {
-    const input = subs.map((t) => ({
+    const input = subs.filter((t) => isEnglishLanguage(t.language)).map((t) => ({
       ...t,
       languageName: getPrettyLanguageNameFromLocale(t.language) ?? unknownChoice,
     }));
@@ -106,9 +106,7 @@ export function CaptionsView({ id }: { id: string }) {
   const router = useOverlayRouter(id);
   const selectedCaptionId = usePlayerStore((s) => s.caption.selected?.id);
   const [currentlyDownloading, setCurrentlyDownloading] = useState<string | null>(null);
-  const { selectCaptionById, disable } = useCaptions();
-  const captionList = usePlayerStore((s) => s.captionList);
-  const getHlsCaptionList = usePlayerStore((s) => s.display?.getCaptionList);
+  const { selectCaptionById, disable, captions } = useCaptions();
   const [dragging, setDragging] = useState(false);
   const setCaption = usePlayerStore((s) => s.setCaption);
 
@@ -138,8 +136,6 @@ export function CaptionsView({ id }: { id: string }) {
     reader.readAsText(firstFile);
   }
 
-  const captions = useMemo(() => (captionList.length !== 0 ? captionList : (getHlsCaptionList?.() ?? [])), [captionList, getHlsCaptionList]);
-
   const [searchQuery, setSearchQuery] = useState("");
   const subtitleList = useSubtitleList(captions, searchQuery);
 
@@ -162,6 +158,7 @@ export function CaptionsView({ id }: { id: string }) {
         error={v.id === currentlyDownloading && downloadReq.error ? downloadReq.error.toString() : undefined}
         onClick={() => startDownload(v.id)}>
         {v.languageName}
+        {v.label ? <span className="ml-2 text-xs text-white/40">{v.label}</span> : null}
       </CaptionOption>
     );
   });

@@ -1,5 +1,7 @@
+import { Stream } from "@movie-web/providers";
 import { useCallback, useState } from "react";
 
+import { verifyEnglishAudio } from "@/backend/providers/audioVerification";
 import { Button } from "@/components/buttons/Button";
 import { Dropdown } from "@/components/form/Dropdown";
 import { usePlayer } from "@/components/player/hooks/usePlayer";
@@ -7,8 +9,9 @@ import { Title } from "@/components/text/Title";
 import { TextInputControl } from "@/components/text-inputs/TextInputControl";
 import { PlaybackErrorPart } from "@/pages/parts/player/PlaybackErrorPart";
 import { PlayerPart } from "@/pages/parts/player/PlayerPart";
+import { convertRunoutputToSource } from "@/components/player/utils/convertRunoutputToSource";
 import { PlayerMeta, playerStatus } from "@/stores/player/slices/source";
-import { SourceSliceSource, StreamType } from "@/stores/player/utils/qualities";
+import { StreamType } from "@/stores/player/utils/qualities";
 
 const testMeta: PlayerMeta = {
   releaseYear: 2010,
@@ -31,28 +34,27 @@ export default function VideoTesterView() {
   const { status, playMedia, setMeta } = usePlayer();
   const [selected, setSelected] = useState("mp4");
   const [inputSource, setInputSource] = useState("");
+  const [audioUnverified, setAudioUnverified] = useState(false);
 
   const start = useCallback(
-    (url: string, type: StreamType) => {
-      let source: SourceSliceSource;
-      if (type === "hls") {
-        source = {
-          type: "hls",
-          url,
-        };
-      } else if (type === "mp4") {
-        source = {
-          type: "file",
-          qualities: {
-            unknown: {
-              type: "mp4",
-              url,
-            },
-          },
-        };
-      } else throw new Error("Invalid type");
+    async (url: string, type: StreamType) => {
+      const stream = (
+        type === "hls"
+          ? { type: "hls", playlist: url }
+          : type === "mp4"
+            ? { type: "file", qualities: { unknown: { type: "mp4", url } } }
+            : null
+      ) as Stream | null;
+      if (!stream) throw new Error("Invalid type");
+
+      const audioProof = await verifyEnglishAudio(stream);
+      if (audioProof?.language !== "en") {
+        setAudioUnverified(true);
+        return;
+      }
+      setAudioUnverified(false);
       setMeta(testMeta);
-      playMedia(source, [], null);
+      playMedia(convertRunoutputToSource({ stream }, audioProof), [], null);
     },
     [playMedia, setMeta],
   );
@@ -85,6 +87,7 @@ export default function VideoTesterView() {
                   />
                 </div>
                 <Button onClick={() => start(inputSource, selected as StreamType)}>Start stream</Button>
+                {audioUnverified ? <p role="status">No verified English audio is available for this stream.</p> : null}
               </div>
 
               <div className="flex-1">

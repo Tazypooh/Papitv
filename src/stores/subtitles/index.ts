@@ -3,6 +3,8 @@ import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { immer } from "zustand/middleware/immer";
 
+import { isEnglishLanguage } from "@/utils/language";
+
 export interface SubtitleStyling {
   /**
    * Text color of subtitles, hex string
@@ -25,6 +27,8 @@ export interface SubtitleStyling {
   backgroundBlur: number;
 }
 
+export type SubtitleAutoDelayStatus = "idle" | "listening" | "matching" | "manual" | "unsupported";
+
 export interface SubtitleStore {
   lastSync: {
     lastSelectedLanguage: string | null;
@@ -34,11 +38,19 @@ export interface SubtitleStore {
   styling: SubtitleStyling;
   overrideCasing: boolean;
   delay: number;
+  delayManualAt: number;
+  autoDelay: boolean;
+  autoDelayLast: { confidence: number; delay: number; synced?: boolean } | null;
+  autoDelayStatus: SubtitleAutoDelayStatus;
   updateStyling(newStyling: Partial<SubtitleStyling>): void;
   setLanguage(language: string | null): void;
   setCustomSubs(): void;
   setOverrideCasing(enabled: boolean): void;
   setDelay(delay: number): void;
+  setAutoDelayValue(delay: number): void;
+  setAutoDelay(enabled: boolean): void;
+  setAutoDelayLast(value: { confidence: number; delay: number; synced?: boolean } | null): void;
+  setAutoDelayStatus(status: SubtitleAutoDelayStatus): void;
   importSubtitleLanguage(lang: string | null): void;
   resetSubtitleSpecificSettings(): void;
 }
@@ -46,13 +58,17 @@ export interface SubtitleStore {
 export const useSubtitleStore = create(
   persist(
     immer<SubtitleStore>((set) => ({
-      enabled: false,
+      enabled: true,
       lastSync: {
-        lastSelectedLanguage: null,
+        lastSelectedLanguage: "en",
       },
-      lastSelectedLanguage: null,
+      lastSelectedLanguage: "en",
       overrideCasing: false,
       delay: 0,
+      delayManualAt: 0,
+      autoDelay: true,
+      autoDelayLast: null,
+      autoDelayStatus: "idle",
       styling: {
         color: "#ffffff",
         backgroundOpacity: 0.5,
@@ -74,9 +90,10 @@ export const useSubtitleStore = create(
         });
       },
       setLanguage(lang) {
+        if (lang && !isEnglishLanguage(lang)) return;
         set((s) => {
           s.enabled = !!lang;
-          if (lang) s.lastSelectedLanguage = lang;
+          if (lang) s.lastSelectedLanguage = "en";
         });
       },
       setCustomSubs() {
@@ -92,19 +109,70 @@ export const useSubtitleStore = create(
       },
       setDelay(delay) {
         set((s) => {
-          s.delay = Math.max(Math.min(500, delay), -500);
+          s.delay = Math.max(Math.min(3600, delay), -3600);
+          s.delayManualAt = Date.now();
+        });
+      },
+      setAutoDelayValue(delay) {
+        set((s) => {
+          s.delay = Math.max(Math.min(3600, delay), -3600);
+        });
+      },
+      setAutoDelay(enabled) {
+        set((s) => {
+          s.autoDelay = enabled;
+          if (enabled) {
+            s.delayManualAt = 0;
+          } else {
+            s.autoDelayLast = null;
+          }
+        });
+      },
+      setAutoDelayLast(value) {
+        set((s) => {
+          s.autoDelayLast = value;
+        });
+      },
+      setAutoDelayStatus(status) {
+        set((s) => {
+          s.autoDelayStatus = status;
         });
       },
       importSubtitleLanguage(lang) {
+        const englishLanguage = lang && isEnglishLanguage(lang) ? "en" : null;
         set((s) => {
-          s.lastSelectedLanguage = lang;
-          s.lastSync.lastSelectedLanguage = lang;
+          s.lastSelectedLanguage = englishLanguage;
+          s.lastSync.lastSelectedLanguage = englishLanguage;
         });
       },
     })),
     {
       name: "__MW::subtitles",
-      merge: (persisted, current) => merge({}, current, persisted),
+      version: 2,
+      migrate: (persistedState) => {
+        if (!persistedState || typeof persistedState !== "object") {
+          return persistedState as SubtitleStore;
+        }
+        // The old auto delay could leave subtitles badly delayed or switched
+        // off. This update turns the new automatic sync on once for everyone,
+        // with a clean delay, while still letting people turn it off afterwards.
+        return {
+          ...(persistedState as Partial<SubtitleStore>),
+          autoDelay: true,
+          autoDelayLast: null,
+          autoDelayStatus: "idle",
+          delay: 0,
+          delayManualAt: 0,
+        } as SubtitleStore;
+      },
+      merge: (persisted, current) => {
+        const merged = merge({}, current, persisted);
+        merged.enabled = true;
+        merged.lastSelectedLanguage = "en";
+        merged.lastSync.lastSelectedLanguage = "en";
+        merged.autoDelayStatus = "idle";
+        return merged;
+      },
     },
   ),
 );

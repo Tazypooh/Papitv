@@ -18,7 +18,9 @@ export function useVolume() {
     else newVolume = 1;
 
     display?.setVolume(newVolume);
-    setStoredVolume(newVolume);
+    // Remember only a level that is actually audible: a stored 0 would start
+    // every later video muted, and there is no mute control on phones.
+    if (newVolume > 0) setStoredVolume(newVolume);
   };
 
   return {
@@ -26,7 +28,8 @@ export function useVolume() {
       toggleVolume();
     },
     setVolume(vol: number) {
-      setStoredVolume(vol);
+      const audible = vol > 0 ? vol : useVolumeStore.getState().volume > 0 ? useVolumeStore.getState().volume : 1;
+      setStoredVolume(audible);
       setLastVolume(vol);
       display?.setVolume(vol);
     },

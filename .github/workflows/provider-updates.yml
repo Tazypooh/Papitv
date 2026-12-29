@@ -1,0 +1,85 @@
+name: Update movie-web providers
+
+on:
+  schedule:
+    - cron: "17 0 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: provider-updates
+  cancel-in-progress: false
+
+jobs:
+  update-providers:
+    name: Verify and merge provider updates
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the app
+        uses: actions/checkout@v4
+        with:
+          ref: master
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 8.15.9
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+
+      - name: Find the latest published provider release
+        id: upstream
+        run: |
+          version="$(npm view @movie-web/providers dist-tags.latest)"
+          current="$(node -p 'require("./package.json").dependencies["@movie-web/providers"]')"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if [ "$version" = "$current" ]; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Create update branch
+        if: steps.upstream.outputs.changed == 'true'
+        env:
+          PROVIDER_VERSION: ${{ steps.upstream.outputs.version }}
+        run: git switch -c "automation/providers-${PROVIDER_VERSION}-${GITHUB_RUN_ID}"
+
+      - name: Update the exact provider pin and lockfile
+        if: steps.upstream.outputs.changed == 'true'
+        env:
+          PROVIDER_VERSION: ${{ steps.upstream.outputs.version }}
+        run: pnpm add --save-exact "@movie-web/providers@${PROVIDER_VERSION}"
+
+      - name: Run tests
+        if: steps.upstream.outputs.changed == 'true'
+        run: pnpm test
+
+      - name: Build production bundle
+        if: steps.upstream.outputs.changed == 'true'
+        run: pnpm run build
+        env:
+          VITE_APP_DOMAIN: https://movie-web-placeholder.netlify.app
+          VITE_OPENSEARCH_ENABLED: "false"
+
+      - name: Create and merge the verified update
+        if: steps.upstream.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PROVIDER_VERSION: ${{ steps.upstream.outputs.version }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package.json pnpm-lock.yaml
+          git commit -m "Update movie-web providers to ${PROVIDER_VERSION}"
+          branch="automation/providers-${PROVIDER_VERSION}-${GITHUB_RUN_ID}"
+          git push --set-upstream origin "$branch"
+          gh pr create --base master --head "$branch" --title "Update movie-web providers to ${PROVIDER_VERSION}" --body "Advances the pinned browser-compatible provider package to ${PROVIDER_VERSION}. The lockfile, test suite, and production build passed before merge."
+          gh pr merge "$branch" --squash --delete-branch

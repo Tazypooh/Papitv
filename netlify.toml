@@ -1,0 +1,37 @@
+[build]
+  command = "pnpm exec vitest run server/netlifyProxy.test.mjs server/feedback.test.mjs server/transcribe.test.mjs && pnpm run build:pwa"
+  publish = "dist"
+
+[functions]
+  directory = "netlify/functions"
+  node_bundler = "esbuild"
+
+[[redirects]]
+  from = "/proxy"
+  to = "/.netlify/functions/proxy"
+  status = 200
+
+[[redirects]]
+  from = "/api/watch-party"
+  to = "/.netlify/functions/watch-party"
+  status = 200
+
+[[redirects]]
+  from = "/api/watch-party/*"
+  to = "/.netlify/functions/watch-party/:splat"
+  status = 200
+
+[[redirects]]
+  from = "/api/feedback"
+  to = "/.netlify/functions/feedback"
+  status = 200
+
+[[redirects]]
+  from = "/api/feedback/*"
+  to = "/.netlify/functions/feedback/:splat"
+  status = 200
+
+[[redirects]]
+  from = "/api/transcribe"
+  to = "/.netlify/functions/transcribe"
+  status = 200

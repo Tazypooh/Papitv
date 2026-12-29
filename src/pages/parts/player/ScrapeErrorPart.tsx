@@ -3,6 +3,7 @@ import { Trans, useTranslation } from "react-i18next";
 import { useLocation } from "react-router-dom";
 
 import { sendPage } from "@/backend/extension/messaging";
+import { AUDIO_LANGUAGE_UNVERIFIED } from "@/backend/providers/audioVerification";
 import { Button } from "@/components/buttons/Button";
 import { Icons } from "@/components/Icon";
 import { IconPill } from "@/components/layout/IconPill";
@@ -13,7 +14,7 @@ import { ScrapingItems, ScrapingSegment } from "@/hooks/useProviderScrape";
 import { ErrorContainer, ErrorLayout } from "@/pages/layouts/ErrorLayout";
 import { getExtensionState } from "@/utils/extension";
 import type { ExtensionStatus } from "@/utils/extension";
-import { getProviderApiUrls } from "@/utils/proxyUrls";
+import { getProviderApiUrls, getProxyUrls } from "@/utils/proxyUrls";
 
 import { ErrorCardInModal } from "../errors/ErrorCard";
 
@@ -22,6 +23,7 @@ export interface ScrapeErrorPartProps {
     sources: Record<string, ScrapingSegment>;
     sourceOrder: ScrapingItems[];
   };
+  onRetry?: () => void;
 }
 
 export function ScrapeErrorPart(props: ScrapeErrorPartProps) {
@@ -29,13 +31,54 @@ export function ScrapeErrorPart(props: ScrapeErrorPartProps) {
   const modal = useModal("error");
   const location = useLocation();
   const [extensionState, setExtensionState] = useState<ExtensionStatus>("unknown");
+  const [proxyHealth, setProxyHealth] = useState("checking");
+  const noVerifiedEnglish = Object.values(props.data.sources).some((source) => source.reason === AUDIO_LANGUAGE_UNVERIFIED);
+
+  useEffect(() => {
+    const proxyUrls = getProxyUrls();
+    if (proxyUrls.length === 0) {
+      setProxyHealth("not configured");
+      return;
+    }
+
+    let cancelled = false;
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), 5000);
+    Promise.all(
+      proxyUrls.map(async (proxyUrl) => {
+        try {
+          const healthUrl = new URL(proxyUrl);
+          healthUrl.searchParams.set("health", "1");
+          const response = await fetch(healthUrl.toString(), { cache: "no-store", signal: controller.signal });
+          if (!response.ok) return false;
+          const health = await response.json();
+          return health?.ok === true && health?.service === "papi-tv-proxy";
+        } catch {
+          return false;
+        }
+      }),
+    )
+      .then((results) => {
+        if (!cancelled) setProxyHealth(results.some(Boolean) ? "healthy" : "unavailable or unsupported");
+      })
+      .finally(() => window.clearTimeout(timeout));
+
+    return () => {
+      cancelled = true;
+      controller.abort();
+      window.clearTimeout(timeout);
+    };
+  }, []);
 
   const error = useMemo(() => {
     const data = props.data;
     let str = "";
+    const proxyUrls = getProxyUrls();
     const apiUrls = getProviderApiUrls();
     str += `URL - ${location.pathname}\n`;
-    str += `API - ${apiUrls.length > 0}\n\n`;
+    str += `Proxy URL configured - ${proxyUrls.length > 0}\n`;
+    str += `Proxy endpoint health - ${proxyHealth}\n`;
+    str += `Remote provider catalogs configured - ${apiUrls.length > 0}\n\n`;
     Object.values(data.sources).forEach((v) => {
       str += `${v.id}: ${v.status}\n`;
       if (v.reason) str += `${v.reason}\n`;
@@ -43,7 +86,7 @@ export function ScrapeErrorPart(props: ScrapeErrorPartProps) {
       else if (v.error) str += `${v.error.toString()}\n`;
     });
     return str;
-  }, [props, location]);
+  }, [props, location, proxyHealth]);
 
   useEffect(() => {
     getExtensionState().then((state: ExtensionStatus) => {
@@ -90,14 +133,19 @@ export function ScrapeErrorPart(props: ScrapeErrorPartProps) {
   return (
     <ErrorLayout>
       <ErrorContainer>
-        <IconPill icon={Icons.WAND}>{t("player.scraping.notFound.badge")}</IconPill>
-        <Title>{t("player.scraping.notFound.title")}</Title>
-        <Paragraph>{t("player.scraping.notFound.text")}</Paragraph>
-        <div className="flex gap-3">
+        <IconPill icon={Icons.WAND}>{t(noVerifiedEnglish ? "player.scraping.noVerifiedEnglish.badge" : "player.scraping.notFound.badge")}</IconPill>
+        <Title>{t(noVerifiedEnglish ? "player.scraping.noVerifiedEnglish.title" : "player.scraping.notFound.title")}</Title>
+        <Paragraph>{t(noVerifiedEnglish ? "player.scraping.noVerifiedEnglish.text" : "player.scraping.notFound.text")}</Paragraph>
+        <div className="flex gap-3 flex-wrap justify-center">
+          {props.onRetry ? (
+            <Button onClick={props.onRetry} theme="purple" padding="md:px-12 p-2.5" className="mt-6">
+              {t("player.scraping.notFound.retryButton")}
+            </Button>
+          ) : null}
           <Button href="/" theme="secondary" padding="md:px-12 p-2.5" className="mt-6">
             {t("player.scraping.notFound.homeButton")}
           </Button>
-          <Button onClick={() => modal.show()} theme="purple" padding="md:px-12 p-2.5" className="mt-6">
+          <Button onClick={() => modal.show()} theme="secondary" padding="md:px-12 p-2.5" className="mt-6">
             {t("player.scraping.notFound.detailsButton")}
           </Button>
         </div>

@@ -1,9 +1,7 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useAsyncFn } from "react-use";
 
-import { searchForMedia } from "@/backend/metadata/search";
-import { MWQuery } from "@/backend/metadata/types/mw";
+import { preloadSearchResults, searchForMedia } from "@/backend/metadata/search";
 import { IconPatch } from "@/components/buttons/IconPatch";
 import { Icons } from "@/components/Icon";
 import { SectionHeading } from "@/components/layout/SectionHeading";
@@ -38,20 +36,33 @@ export function SearchListPart({ searchQuery }: { searchQuery: string }) {
   const { t } = useTranslation();
 
   const [results, setResults] = useState<MediaItem[]>([]);
-  const [state, exec] = useAsyncFn((query: MWQuery) => searchForMedia(query));
+  const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
-    async function runSearch(query: MWQuery) {
-      const searchResults = await exec(query);
-      if (!searchResults) return;
-      setResults(searchResults);
-    }
+    const controller = new AbortController();
+    setLoading(true);
+    setFailed(false);
+    setResults([]);
 
-    if (searchQuery !== "") runSearch({ searchQuery });
-  }, [searchQuery, exec]);
+    searchForMedia({ searchQuery }, controller.signal)
+      .then((searchResults) => {
+        if (controller.signal.aborted) return;
+        setResults(searchResults);
+        preloadSearchResults(searchResults);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setFailed(true);
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false);
+      });
 
-  if (state.loading) return <SearchLoadingPart />;
-  if (state.error) return <SearchSuffix failed />;
+    return () => controller.abort();
+  }, [searchQuery]);
+
+  if (loading) return <SearchLoadingPart />;
+  if (failed) return <SearchSuffix failed />;
   if (!results) return null;
 
   return (

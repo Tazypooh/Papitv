@@ -77,7 +77,11 @@ export function CaptionSetting(props: {
       <Menu.FieldTitle>{props.label}</Menu.FieldTitle>
       <div className="grid items-center grid-cols-[1fr,auto] gap-4">
         <div ref={ref}>
-          <div className="group/progress w-full h-8 flex items-center cursor-pointer" onMouseDown={dragMouseDown} onTouchStart={dragMouseDown}>
+          <div
+            className="group/progress w-full h-8 flex items-center cursor-pointer select-none"
+            style={{ touchAction: "none" }}
+            onMouseDown={dragMouseDown}
+            onTouchStart={dragMouseDown}>
             <div
               dir="ltr"
               className={[
@@ -168,8 +172,12 @@ export function CaptionSettingsView({ id }: { id: string }) {
   const styling = useSubtitleStore((s) => s.styling);
   const overrideCasing = useSubtitleStore((s) => s.overrideCasing);
   const delay = useSubtitleStore((s) => s.delay);
+  const autoDelay = useSubtitleStore((s) => s.autoDelay);
+  const autoDelayLast = useSubtitleStore((s) => s.autoDelayLast);
+  const autoDelayStatus = useSubtitleStore((s) => s.autoDelayStatus);
   const setOverrideCasing = useSubtitleStore((s) => s.setOverrideCasing);
   const setDelay = useSubtitleStore((s) => s.setDelay);
+  const setAutoDelay = useSubtitleStore((s) => s.setAutoDelay);
   const updateStyling = useSubtitleStore((s) => s.updateStyling);
 
   return (
@@ -186,6 +194,29 @@ export function CaptionSettingsView({ id }: { id: string }) {
           decimalsAllowed={1}
           controlButtons
         />
+        <div className="flex justify-between items-center">
+          <Menu.FieldTitle>{t("player.menus.subtitles.settings.autoDelay")}</Menu.FieldTitle>
+          <div className="flex justify-center items-center">
+            <Toggle enabled={autoDelay} onClick={() => setAutoDelay(!autoDelay)} />
+          </div>
+        </div>
+        {autoDelay ? (
+          <p className="text-xs text-white/50">
+            {autoDelayStatus !== "idle"
+              ? autoDelayLast
+                ? `Auto delay: ${autoDelayLast.delay > 0 ? "+" : ""}${autoDelayLast.delay.toFixed(1)}s${autoDelayLast.synced ? " · synced" : " · syncing…"}`
+                : autoDelayStatus === "manual"
+                  ? `Auto delay paused · manual ${delay > 0 ? "+" : ""}${delay.toFixed(1)}s`
+                  : autoDelayStatus === "matching"
+                    ? "Auto delay is matching the spoken words to the script…"
+                    : autoDelayStatus === "unsupported"
+                      ? "Auto delay is waiting for clearer dialogue…"
+                      : "Auto delay is finding the dialogue…"
+              : autoDelayLast
+                ? `Auto delay: ${autoDelayLast.delay > 0 ? "+" : ""}${autoDelayLast.delay.toFixed(1)}s${autoDelayLast.synced ? " · synced" : ""}`
+                : "Press play to let auto delay sync the subtitles."}
+          </p>
+        ) : null}
         <div className="flex justify-between items-center">
           <Menu.FieldTitle>{t("player.menus.subtitles.settings.fixCapitals")}</Menu.FieldTitle>
           <div className="flex justify-center items-center">

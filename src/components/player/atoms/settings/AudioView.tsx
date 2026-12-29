@@ -6,7 +6,7 @@ import { Menu } from "@/components/player/internals/ContextMenu";
 import { useOverlayRouter } from "@/hooks/useOverlayRouter";
 import { AudioTrack } from "@/stores/player/slices/source";
 import { usePlayerStore } from "@/stores/player/store";
-import { getPrettyLanguageNameFromLocale } from "@/utils/language";
+import { getAudioTrackDisplayName } from "@/utils/language";
 
 import { SelectableLink } from "../../internals/ContextMenu/Links";
 
@@ -50,7 +50,7 @@ export function AudioView({ id }: { id: string }) {
             selected={v.id === currentAudioTrack?.id}
             langCode={v.language}
             onClick={audioTracks.includes(v) ? () => change(v) : undefined}>
-            {getPrettyLanguageNameFromLocale(v.language) ?? unknownChoice}
+            {getAudioTrackDisplayName(v, unknownChoice)}
           </AudioOption>
         ))}
       </Menu.Section>

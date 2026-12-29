@@ -1,4 +1,4 @@
-import { Qualities, Stream } from "@davidmorgan/providers";
+import { Qualities, Stream } from "@movie-web/providers";
 
 import { QualityStore } from "@/stores/quality";
 
@@ -9,11 +9,29 @@ export type StreamType = "hls" | "mp4";
 export type SourceFileStream = {
   type: "mp4";
   url: string;
+  audioProof: AudioLanguageProof;
 };
+
+export interface VerifiedAudioTrack {
+  id: string;
+  language: string;
+  label?: string;
+  url?: string;
+}
+
+export interface AudioLanguageProof {
+  language: "en" | "unknown";
+  tracks: VerifiedAudioTrack[];
+  /** Language of the audio stream the player will actually play by default (short code, e.g. "en", "hi", "ja"). */
+  primaryLanguage?: string;
+  /** Every audio language found in the stream, in the order the stream declares them. */
+  audioLanguages?: string[];
+}
 
 export type LoadableSource = {
   type: StreamType;
   url: string;
+  audioProof: AudioLanguageProof;
   headers?: Stream["headers"];
   preferredHeaders?: Stream["preferredHeaders"];
 };
@@ -22,12 +40,14 @@ export type SourceSliceSource =
   | {
       type: "file";
       qualities: Partial<Record<SourceQuality, SourceFileStream>>;
+      audioProof: AudioLanguageProof;
       headers?: Stream["headers"];
       preferredHeaders?: Stream["preferredHeaders"];
     }
   | {
       type: "hls";
       url: string;
+      audioProof: AudioLanguageProof;
       headers?: Stream["headers"];
       preferredHeaders?: Stream["preferredHeaders"];
     };
@@ -38,7 +58,7 @@ const qualitySorting: Record<SourceQuality, number> = {
   "480": 20,
   "720": 30,
   "1080": 40,
-  "4k": 25, // 4k has lower priority, you need faster internet for it
+  "4k": 50,
 };
 const sortedQualities: SourceQuality[] = Object.entries(qualitySorting)
   .sort((a, b) => b[1] - a[1])

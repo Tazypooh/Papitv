@@ -109,11 +109,20 @@ export function LinksDropdown(props: { children: React.ReactNode }) {
             </DropdownLink>
           )}
           <Divider />
+          <DropdownLink href="/discover" icon={Icons.FILM}>
+            {t("navigation.menu.browse")}
+          </DropdownLink>
+          <DropdownLink href="/feedback" icon={Icons.FEEDBACK}>
+            {t("navigation.menu.feedback")}
+          </DropdownLink>
           <DropdownLink href="/settings" icon={Icons.SETTINGS}>
             {t("navigation.menu.settings")}
           </DropdownLink>
           <DropdownLink href="/about" icon={Icons.CIRCLE_QUESTION}>
             {t("navigation.menu.about")}
+          </DropdownLink>
+          <DropdownLink href="/download" icon={Icons.DOWNLOAD}>
+            {t("navigation.menu.download")}
           </DropdownLink>
           <DropdownLink href={conf().DONATION_LINK} icon={Icons.DONATION}>
             {t("navigation.menu.donation")}
@@ -125,8 +134,6 @@ export function LinksDropdown(props: { children: React.ReactNode }) {
           ) : null}
           <Divider />
           <div className="my-4 flex justify-center items-center gap-4">
-            <CircleDropdownLink href={conf().DISCORD_LINK} icon={Icons.DISCORD} />
-            <CircleDropdownLink href={conf().GITHUB_LINK} icon={Icons.GITHUB} />
             <CircleDropdownLink href={conf().DONATION_LINK} icon={Icons.DONATION} />
           </div>
         </div>

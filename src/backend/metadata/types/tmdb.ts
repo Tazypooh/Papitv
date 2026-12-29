@@ -14,6 +14,8 @@ export type TMDBEpisodeShort = {
   id: number;
   episode_number: number;
   air_date: string;
+  overview?: string;
+  still_path?: string | null;
 };
 
 export type TMDBMediaResult = {
@@ -21,9 +23,32 @@ export type TMDBMediaResult = {
   poster?: string;
   id: number;
   original_release_date?: Date;
+  original_language?: string;
   object_type: TMDBContentTypes;
   seasons?: TMDBSeasonShort[];
 };
+
+export interface TMDBCastMember {
+  id: number;
+  name: string;
+  profile_path: string | null;
+  character?: string;
+  roles?: { character?: string; episode_count?: number }[];
+  order?: number;
+}
+
+export interface TMDBCrewMember {
+  id: number;
+  name: string;
+  job?: string;
+  department?: string;
+  profile_path: string | null;
+}
+
+export interface TMDBCredits {
+  cast: TMDBCastMember[];
+  crew?: TMDBCrewMember[];
+}
 
 export type TMDBSeasonMetaResult = {
   title: string;
@@ -125,6 +150,8 @@ export interface TMDBShowData {
   type: string;
   vote_average: number;
   vote_count: number;
+  credits?: TMDBCredits;
+  aggregate_credits?: TMDBCredits;
   external_ids: {
     imdb_id: string | null;
   };
@@ -176,6 +203,7 @@ export interface TMDBMovieData {
   video: boolean;
   vote_average: number;
   vote_count: number;
+  credits?: TMDBCredits;
   external_ids: {
     imdb_id: string | null;
   };

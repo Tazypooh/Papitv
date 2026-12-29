@@ -2,6 +2,7 @@ import { ReactNode } from "react";
 
 import { BrandPill } from "@/components/layout/BrandPill";
 import { Player } from "@/components/player";
+import { WatchPartyButton, WatchPartySync } from "@/components/player/WatchParty";
 import { useShouldShowControls } from "@/components/player/hooks/useShouldShowControls";
 import { useIsMobile } from "@/hooks/useIsMobile";
 import { PlayerMeta, playerStatus } from "@/stores/player/slices/source";
@@ -19,6 +20,7 @@ export function PlayerPart(props: PlayerPartProps) {
   const status = usePlayerStore((s) => s.status);
   const { isMobile } = useIsMobile();
   const isLoading = usePlayerStore((s) => s.mediaPlaying.isLoading);
+  const isPaused = usePlayerStore((s) => s.mediaPlaying.isPaused);
 
   return (
     <Player.Container onLoad={props.onLoad} showingControls={showTargets}>
@@ -27,6 +29,7 @@ export function PlayerPart(props: PlayerPartProps) {
       <Player.EpisodesRouter onChange={props.onMetaChange} />
       <Player.SettingsRouter />
       <Player.SubtitleView controlsShown={showTargets} />
+      <WatchPartySync />
 
       {status === playerStatus.PLAYING ? (
         <>
@@ -40,7 +43,9 @@ export function PlayerPart(props: PlayerPartProps) {
         </>
       ) : null}
 
-      <Player.CenterMobileControls className="text-white" show={showTouchTargets && status === playerStatus.PLAYING}>
+      <Player.CenterMobileControls
+        className="text-white"
+        show={showTouchTargets && status === playerStatus.PLAYING && !isPaused}>
         <Player.SkipBackward iconSizeClass="text-3xl" />
         <Player.Pause iconSizeClass="text-5xl" className={isLoading ? "opacity-0" : "opacity-100"} />
         <Player.SkipForward iconSizeClass="text-3xl" />
@@ -53,6 +58,9 @@ export function PlayerPart(props: PlayerPartProps) {
             <span className="text mx-3 text-type-secondary">/</span>
             <Player.Title />
             <Player.BookmarkButton />
+            <Player.RateControl />
+            <Player.DubSubControl />
+            <WatchPartyButton />
           </div>
           <div className="text-center hidden xl:flex justify-center items-center">
             <Player.EpisodeTitle />
@@ -62,13 +70,11 @@ export function PlayerPart(props: PlayerPartProps) {
           </div>
           <div className="flex sm:hidden items-center justify-end">
             {status === playerStatus.PLAYING ? (
-              <>
-                <Player.Airplay />
-                <Player.Chromecast />
-              </>
+              <Player.ConnectToTV />
             ) : null}
           </div>
         </div>
+        <Player.SubtitleFixControl />
       </Player.TopControls>
 
       <Player.BottomControls show={showTargets}>
@@ -97,8 +103,7 @@ export function PlayerPart(props: PlayerPartProps) {
             {status === playerStatus.PLAYING ? (
               <>
                 <Player.Pip />
-                <Player.Airplay />
-                <Player.Chromecast />
+                <Player.ConnectToTV />
               </>
             ) : null}
             {status === playerStatus.PLAYBACK_ERROR || status === playerStatus.PLAYING ? <Player.Settings /> : null}
@@ -110,7 +115,7 @@ export function PlayerPart(props: PlayerPartProps) {
           <div className="flex justify-center space-x-3">
             {status === playerStatus.PLAYING ? <Player.Pip /> : null}
             <Player.Episodes />
-            {status === playerStatus.PLAYING ? <Player.Settings /> : null}
+            {status === playerStatus.PLAYBACK_ERROR || status === playerStatus.PLAYING ? <Player.Settings /> : null}
           </div>
           <div>
             <Player.Fullscreen />

@@ -19,6 +19,8 @@ export type MWSeasonWithEpisodeMeta = {
     number: number;
     title: string;
     air_date: string;
+    thumbnail?: string;
+    description?: string;
   }[];
 };
 
@@ -27,6 +29,7 @@ type MWMediaMetaBase = {
   id: string;
   year?: string;
   poster?: string;
+  originalLanguage?: string;
 };
 
 type MWMediaMetaSpecific =

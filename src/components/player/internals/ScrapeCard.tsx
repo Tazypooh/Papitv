@@ -2,6 +2,7 @@ import classNames from "classnames";
 import { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
+import { AUDIO_LANGUAGE_UNVERIFIED } from "@/backend/providers/audioVerification";
 import { StatusCircle, StatusCircleProps } from "@/components/player/internals/StatusCircle";
 import { Transition } from "@/components/utils/Transition";
 
@@ -10,6 +11,8 @@ export interface ScrapeItemProps {
   name: string;
   id?: string;
   percentage?: number;
+  error?: unknown;
+  reason?: string;
   children?: ReactNode;
 }
 
@@ -31,10 +34,36 @@ const statusMap: Record<ScrapeCardProps["status"], StatusCircleProps["type"]> = 
   waiting: "waiting",
 };
 
+function getErrorMessage(error: unknown): string | null {
+  let message: string | null = null;
+  if (error instanceof Error) message = error.message;
+  else if (typeof error === "string") message = error;
+  else if (error && typeof error === "object" && "message" in error && typeof error.message === "string") message = error.message;
+  if (!message) return null;
+
+  return message
+    .replace(/https?:\/\/[^\s"'<>]+/g, (value) => {
+      try {
+        const url = new URL(value);
+        return `${url.origin}${url.pathname}`;
+      } catch {
+        return "[provider URL]";
+      }
+    })
+    .slice(0, 180);
+}
+
 export function ScrapeItem(props: ScrapeItemProps) {
   const { t } = useTranslation();
   const text = statusTextMap[props.status];
   const status = statusMap[props.status];
+  const errorMessage = props.status === "failure" ? getErrorMessage(props.error) : null;
+  const reasonMessage =
+    props.reason === AUDIO_LANGUAGE_UNVERIFIED
+      ? t("player.scraping.items.unverifiedAudio")
+      : props.status === "notfound"
+        ? getErrorMessage(props.reason)
+        : null;
 
   return (
     <div className="grid gap-4 grid-cols-[auto,1fr]" data-source-id={props.id}>
@@ -44,6 +73,8 @@ export function ScrapeItem(props: ScrapeItemProps) {
         <Transition animation="fade" show={!!text}>
           <p className="text-[15px] mt-1">{text ? t(text) : ""}</p>
         </Transition>
+        {errorMessage ? <p className="text-xs mt-1 break-words">{errorMessage}</p> : null}
+        {reasonMessage ? <p className="text-xs mt-1 break-words">{reasonMessage}</p> : null}
         {props.children}
       </div>
     </div>

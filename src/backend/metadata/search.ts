@@ -1,20 +1,20 @@
-import { SimpleCache } from "@/utils/cache";
 import { MediaItem } from "@/utils/mediaTypes";
 
-import { formatTMDBMetaToMediaItem, formatTMDBSearchResult, multiSearch } from "./tmdb";
+import { getMetaFromId } from "./getmeta";
+import { formatTMDBMetaToMediaItem, formatTMDBSearchResult, mediaItemTypeToMediaType, multiSearch } from "./tmdb";
 import { MWQuery } from "./types/mw";
 
-const cache = new SimpleCache<MWQuery, MediaItem[]>();
-cache.setCompare((a, b) => {
-  return a.searchQuery.trim() === b.searchQuery.trim();
-});
-cache.initialize();
+const cache = new Map<string, { results: MediaItem[]; expiresAt: number }>();
 
-export async function searchForMedia(query: MWQuery): Promise<MediaItem[]> {
-  if (cache.has(query)) return cache.get(query) as MediaItem[];
-  const { searchQuery } = query;
+export async function searchForMedia(query: MWQuery, signal?: AbortSignal): Promise<MediaItem[]> {
+  const normalizedQuery = query.searchQuery.trim().toLocaleLowerCase();
+  const cached = cache.get(normalizedQuery);
+  if (cached && cached.expiresAt > Date.now()) return cached.results;
+  if (cached) cache.delete(normalizedQuery);
+  if (signal?.aborted) throw new DOMException("Search cancelled", "AbortError");
 
-  const data = await multiSearch(searchQuery);
+  const data = await multiSearch(query.searchQuery, signal);
+  if (signal?.aborted) throw new DOMException("Search cancelled", "AbortError");
   const results = data.map((v) => {
     const formattedResult = formatTMDBSearchResult(v, v.media_type);
     return formatTMDBMetaToMediaItem(formattedResult);
@@ -22,10 +22,23 @@ export async function searchForMedia(query: MWQuery): Promise<MediaItem[]> {
 
   const movieWithPosters = results.filter((movie) => movie.poster);
   const movieWithoutPosters = results.filter((movie) => !movie.poster);
-
-  const sortedresult = movieWithPosters.concat(movieWithoutPosters);
+  const sortedResults = movieWithPosters.concat(movieWithoutPosters);
 
   // cache results for 1 hour
-  cache.set(query, sortedresult, 3600);
-  return sortedresult;
+  cache.set(normalizedQuery, { results: sortedResults, expiresAt: Date.now() + 3600_000 });
+  return sortedResults;
+}
+
+export function preloadSearchResults(results: MediaItem[]): void {
+  const warm = () => {
+    results.slice(0, 4).forEach((media) => {
+      getMetaFromId(mediaItemTypeToMediaType(media.type), media.id).catch(() => undefined);
+    });
+  };
+
+  if (typeof window !== "undefined" && "requestIdleCallback" in window) {
+    window.requestIdleCallback(warm, { timeout: 1200 });
+  } else {
+    setTimeout(warm, 250);
+  }
 }

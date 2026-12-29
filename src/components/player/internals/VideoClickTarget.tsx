@@ -34,6 +34,13 @@ export function VideoClickTarget(props: { showingControls: boolean }) {
       }
 
       // toggle on other types of clicks
+      if (isPaused) {
+        // A tap on a paused video starts it, the way people expect on a phone.
+        updateInterfaceHovering(PlayerHoverState.MOBILE_TAPPED);
+        reset();
+        display?.play();
+        return;
+      }
       if (hovering !== PlayerHoverState.MOBILE_TAPPED) {
         updateInterfaceHovering(PlayerHoverState.MOBILE_TAPPED);
         reset();

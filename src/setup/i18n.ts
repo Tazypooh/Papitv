@@ -6,9 +6,30 @@ import { getLocaleInfo } from "@/utils/language";
 
 // Languages
 const langCodes = Object.keys(locales);
-const resources = Object.fromEntries(Object.entries(locales).map((entry) => [entry[0], { translation: entry[1] }]));
+const resources = Object.fromEntries(
+  Object.entries(locales).map(([code, translation]) => {
+    const localized = translation as typeof locales.en;
+    const localizedGlobal = localized.global ?? locales.en.global;
+    return [
+      code,
+      {
+        translation: {
+          ...localized,
+          global: {
+            ...localizedGlobal,
+            name: "Papi TV",
+            pages: {
+              ...localizedGlobal.pages,
+              pagetitle: "{{title}} - Papi TV",
+            },
+          },
+        },
+      },
+    ];
+  }),
+);
 i18n.use(initReactI18next).init({
-  fallbackLng: "zh",
+  fallbackLng: "en",
   resources,
   interpolation: {
     escapeValue: false, // not needed for react as it escapes by default

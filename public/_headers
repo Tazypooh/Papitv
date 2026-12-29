@@ -8,6 +8,10 @@
 /manifest.webmanifest
   Content-Type: application/manifest+json
 
+/papi-tv-netlify.zip
+  Content-Type: application/zip
+  Content-Disposition: attachment; filename="papi-tv-netlify.zip"
+
 # assets get a long cache instead of no cache
 /assets/*
   Cache-Control: public, max-age=31536000, s-maxage=31536000, immutable

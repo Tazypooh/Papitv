@@ -1,14 +1,13 @@
 import classNames from "classnames";
+import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 
 import { NoUserAvatar, UserAvatar } from "@/components/Avatar";
-import { IconPatch } from "@/components/buttons/IconPatch";
-import { Icons } from "@/components/Icon";
+import { Icon, Icons } from "@/components/Icon";
 import { LinksDropdown } from "@/components/LinksDropdown";
 import { Lightbar } from "@/components/utils/Lightbar";
 import { useAuth } from "@/hooks/auth/useAuth";
 import { BlurEllipsis } from "@/pages/layouts/SubPageLayout";
-import { conf } from "@/setup/config";
 import { useBannerSize } from "@/stores/banner";
 
 import { BrandPill } from "./BrandPill";
@@ -22,6 +21,7 @@ export interface NavigationProps {
 export function Navigation(props: NavigationProps) {
   const bannerHeight = useBannerSize();
   const { loggedIn } = useAuth();
+  const { t } = useTranslation();
 
   return (
     <>
@@ -71,14 +71,20 @@ export function Navigation(props: NavigationProps) {
           <div className="px-7 py-5 relative z-[60] flex flex-1 items-center justify-between">
             <div className="flex items-center space-x-1.5 ssm:space-x-3 pointer-events-auto">
               <Link className="block tabbable rounded-full text-xs ssm:text-base" to="/">
-                <BrandPill clickable />
+                <BrandPill clickable hideTextOnMobile />
               </Link>
-              <a href={conf().DISCORD_LINK} target="_blank" rel="noreferrer" className="text-xl text-white tabbable rounded-full">
-                <IconPatch icon={Icons.DISCORD} clickable downsized />
-              </a>
-              <a href={conf().GITHUB_LINK} target="_blank" rel="noreferrer" className="text-xl text-white tabbable rounded-full">
-                <IconPatch icon={Icons.GITHUB} clickable downsized />
-              </a>
+              <Link
+                to="/discover"
+                className="tabbable flex items-center gap-1.5 rounded-full bg-pill-background bg-opacity-50 px-3 py-2 text-xs font-bold text-white backdrop-blur-lg transition-[background,transform] duration-100 hover:scale-105 hover:bg-pill-backgroundHover ssm:text-sm">
+                <Icon className="text-lg" icon={Icons.FILM} />
+                {t("navigation.menu.browse")}
+              </Link>
+              <Link
+                to="/feedback"
+                className="tabbable flex items-center gap-1.5 rounded-full bg-pill-background bg-opacity-50 px-3 py-2 text-xs font-bold text-white backdrop-blur-lg transition-[background,transform] duration-100 hover:scale-105 hover:bg-pill-backgroundHover ssm:text-sm">
+                <Icon className="text-lg" icon={Icons.FEEDBACK} />
+                {t("navigation.menu.feedback")}
+              </Link>
             </div>
             <div className="relative pointer-events-auto">
               <LinksDropdown>{loggedIn ? <UserAvatar withName /> : <NoUserAvatar />}</LinksDropdown>

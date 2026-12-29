@@ -8,7 +8,6 @@ import million from "million/compiler";
 import { handlebars } from "./plugins/handlebars";
 import { PluginOption, loadEnv, splitVendorChunkPlugin } from "vite";
 import { visualizer } from "rollup-plugin-visualizer";
-import { createHtmlPlugin } from "vite-plugin-html";
 
 import tailwind from "tailwindcss";
 import rtl from "postcss-rtlcss";
@@ -17,6 +16,7 @@ const captioningPackages = ["dompurify", "htmlparser2", "subsrt-ts", "parse5", "
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd());
+  const buildId = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
   return {
     base: env.VITE_BASE_URL || "/",
     plugins: [
@@ -29,15 +29,26 @@ export default defineConfig(({ mode }) => {
           env,
         },
       }),
-      createHtmlPlugin({
-        inject: {
-          data: {
-            adsScriptSrc: `https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-${env.VITE_GOOGLE_ADS_ID}`,
-            adTagId: env.VITE_GOOGLE_TAG_ID,
-            adsterraLink: `//pl24099987.highratecpm.com/f6f9c67e40f0d0078818ca05aa4c5ec6/invoke.js`,
-          },
+      {
+        name: "build-version-manifest",
+        apply: "build",
+        transformIndexHtml() {
+          return [
+            {
+              tag: "meta",
+              attrs: { name: "app-build", content: buildId },
+              injectTo: "head" as const,
+            },
+          ];
         },
-      }),
+        generateBundle() {
+          this.emitFile({
+            type: "asset",
+            fileName: "version.json",
+            source: JSON.stringify({ id: buildId }),
+          });
+        },
+      },
       react({
         babel: {
           presets: [
@@ -60,13 +71,16 @@ export default defineConfig(({ mode }) => {
         registerType: "autoUpdate",
         workbox: {
           maximumFileSizeToCacheInBytes: 4000000, // 4mb
-          globIgnores: ["**ping.txt**"],
+          cleanupOutdatedCaches: true,
+          clientsClaim: true,
+          skipWaiting: true,
+          globIgnores: ["**ping.txt**", "**version.json**"],
         },
         includeAssets: ["favicon.ico", "apple-touch-icon.png", "safari-pinned-tab.svg"],
         manifest: {
-          name: "movie-web",
-          short_name: "movie-web",
-          description: "The place for your favourite movies & shows",
+          name: "Papi TV",
+          short_name: "Papi TV",
+          description: "Watch your favourite movies and shows with Papi TV.",
           theme_color: "#120f1d",
           background_color: "#120f1d",
           display: "standalone",
