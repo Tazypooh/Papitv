@@ -628,3 +628,67 @@ input[type="range"].styled-slider.slider-progress::-ms-fill-lower {
     opacity: 0.2;
   }
 }
+
+/* Home shelves: horizontal rows of posters (swipe on phones, arrows on desktop) */
+.media-row {
+  display: flex;
+  gap: 0.75rem;
+  overflow-x: auto;
+  overflow-y: hidden;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  margin-left: -0.75rem;
+  margin-right: -0.75rem;
+  padding-left: 0.75rem;
+  padding-right: 0.75rem;
+  padding-bottom: 0.25rem;
+}
+
+.media-row::-webkit-scrollbar {
+  display: none;
+}
+
+.media-row-item {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: flex-end;
+}
+
+/* Ranked rows (Top 10 today): the number sits left of the poster, outlined */
+.media-row-rank {
+  display: inline-block;
+  flex: 0 0 auto;
+  min-width: 1.15em;
+  padding-right: 0.12em;
+  margin-bottom: 2.75rem;
+  text-align: right;
+  font-size: 3.4rem;
+  font-weight: 900;
+  line-height: 0.8;
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+  color: transparent;
+  -webkit-text-stroke: 2px rgba(255, 255, 255, 0.42);
+  user-select: none;
+  pointer-events: none;
+}
+
+@media (min-width: 640px) {
+  .media-row-rank {
+    font-size: 5.5rem;
+    margin-bottom: 3rem;
+  }
+}
+
+.media-row-rank-placeholder {
+  -webkit-text-stroke-color: rgba(255, 255, 255, 0.12);
+}
+
+/* Home hero trailer: the YouTube iframe fills its scaled wrapper */
+.trailer-player-host iframe {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}

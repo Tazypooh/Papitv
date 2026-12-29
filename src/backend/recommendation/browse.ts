@@ -104,11 +104,11 @@ export function loadBrowseProviders(type: BrowseType): Promise<BrowseProvider[]>
           if (rankA !== rankB) return rankA - rankB;
           return (a.display_priority ?? 999) - (b.display_priority ?? 999);
         })
-        .slice(0, 24)
+        .slice(0, 30)
         .map((entry) => ({
           id: entry.provider_id,
           name: entry.provider_name,
-          logo: entry.logo_path ? `https://image.tmdb.org/t/p/w92${entry.logo_path}` : undefined,
+          logo: entry.logo_path ? `https://image.tmdb.org/t/p/w154${entry.logo_path}` : undefined,
         }));
       providerCache.set(type, { ts: Date.now(), providers });
       return providers;

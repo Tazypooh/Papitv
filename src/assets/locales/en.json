@@ -239,8 +239,25 @@
       "topMovies": "Top movies",
       "topShows": "Top TV shows"
     },
+    "hero": {
+      "trendingNow": "Trending now · {{title}}"
+    },
     "mediaList": {
       "stopEditing": "Stop editing"
+    },
+    "moods": {
+      "action": "Adrenaline rush",
+      "animation": "Family & animation",
+      "comedy": "Laugh out loud",
+      "crime": "Crime & mystery",
+      "documentary": "True stories",
+      "horror": "Chills & thrills",
+      "romance": "Date night",
+      "scifi": "Other worlds"
+    },
+    "rows": {
+      "scrollLeft": "Scroll back",
+      "scrollRight": "Scroll forward"
     },
     "search": {
       "allResults": "That's all we have!",
@@ -252,6 +269,10 @@
         "extra": ["What do you want to explore?", "What's on your watchlist?", "What's your favorite movie?", "What's your favorite series?"]
       },
       "sectionTitle": "Search results"
+    },
+    "shelves": {
+      "because": "Because you watched {{title}}",
+      "topTen": "Top 10 today"
     },
     "titles": {
       "day": {

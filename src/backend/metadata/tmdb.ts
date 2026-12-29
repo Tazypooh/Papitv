@@ -257,6 +257,21 @@ export function getTmdbWatchProviders(type: "movie" | "tv"): Promise<{ results: 
   return get<{ results: TMDBWatchProvider[] }>(`/watch/providers/${type}`, { watch_region: "US", language: "en-US" });
 }
 
+export interface TMDBVideo {
+  id?: string;
+  key: string;
+  name?: string;
+  site: string;
+  type: string;
+  official?: boolean;
+  published_at?: string;
+}
+
+// Trailers and clips for one title (YouTube keys for the hero background).
+export function getTmdbVideos(type: "movie" | "tv", id: string): Promise<{ id: number; results: TMDBVideo[] }> {
+  return get<{ id: number; results: TMDBVideo[] }>(`/${type}/${id}/videos`, { language: "en-US" });
+}
+
 // Conditional type which for inferring the return type based on the content type
 type MediaDetailReturn<T extends TMDBContentTypes> = T extends TMDBContentTypes.MOVIE ? TMDBMovieData : T extends TMDBContentTypes.TV ? TMDBShowData : never;
 
@@ -360,6 +375,10 @@ export function getWatchOffers(type: "movie" | "tv", id: string, region: string)
 
 export function getMediaPoster(posterPath: string | null): string | undefined {
   if (posterPath) return `https://image.tmdb.org/t/p/w342/${posterPath}`;
+}
+
+export function getMediaBackdrop(backdropPath: string | null | undefined, size: "w780" | "w1280" = "w1280"): string | undefined {
+  if (backdropPath) return `https://image.tmdb.org/t/p/${size}/${backdropPath.replace(/^\/+/, "")}`;
 }
 
 export function getEpisodeImage(stillPath: string | null | undefined): string | undefined {

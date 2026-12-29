@@ -1,0 +1,354 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { Link } from "react-router-dom";
+
+import { mediaItemToId } from "@/backend/metadata/tmdb";
+import { loadTrendingTrailer, TrendingTrailer } from "@/backend/metadata/trailers";
+import { Icon, Icons } from "@/components/Icon";
+
+// Plays a trailer for a random trending title behind the home hero: muted,
+// looping and without controls. The player only fades in once the video is
+// actually playing, so a blocked autoplay, a dead embed or no connection just
+// leaves the title's backdrop on screen. The title rotates every so often.
+
+const START_DELAY_MS = 1400;
+const ROTATE_MS = 45000;
+const NEXT_RETRY_MS = 20000;
+const VIDEO_SHOW_DELAY_MS = 700;
+const SEEN_LIMIT = 16;
+const VIDEO_ASPECT = 16 / 9;
+const YOUTUBE_API_URL = "https://www.youtube.com/iframe_api";
+
+interface YouTubePlayer {
+  destroy: () => void;
+  loadVideoById: (videoId: string) => void;
+  mute: () => void;
+  playVideo: () => void;
+  pauseVideo: () => void;
+}
+
+interface YouTubePlayerOptions {
+  width?: string;
+  height?: string;
+  videoId?: string;
+  playerVars?: Record<string, string | number>;
+  events?: {
+    onReady?: (event: { target: YouTubePlayer }) => void;
+    onStateChange?: (event: { data: number; target: YouTubePlayer }) => void;
+    onError?: (event: { data: number }) => void;
+  };
+}
+
+interface YouTubeApi {
+  Player: new (element: HTMLElement, options: YouTubePlayerOptions) => YouTubePlayer;
+}
+
+declare global {
+  interface Window {
+    YT?: YouTubeApi;
+    onYouTubeIframeAPIReady?: () => void;
+  }
+}
+
+let youtubeApiPromise: Promise<YouTubeApi> | null = null;
+
+function loadYouTubeApi(): Promise<YouTubeApi> {
+  if (window.YT?.Player) return Promise.resolve(window.YT);
+  if (youtubeApiPromise) return youtubeApiPromise;
+
+  youtubeApiPromise = new Promise<YouTubeApi>((resolve, reject) => {
+    let settled = false;
+    const finish = (api?: YouTubeApi) => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timeout);
+      if (api?.Player) {
+        resolve(api);
+      } else {
+        youtubeApiPromise = null;
+        reject(new Error("YouTube player did not load"));
+      }
+    };
+    const timeout = window.setTimeout(() => finish(window.YT), 9000);
+    window.onYouTubeIframeAPIReady = () => finish(window.YT);
+    if (!document.querySelector(`script[src="${YOUTUBE_API_URL}"]`)) {
+      const script = document.createElement("script");
+      script.src = YOUTUBE_API_URL;
+      script.async = true;
+      script.onerror = () => finish();
+      document.head.appendChild(script);
+    }
+  });
+
+  return youtubeApiPromise;
+}
+
+function videoAllowed(): boolean {
+  if (typeof window === "undefined") return false;
+  if (typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return false;
+  const connection = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
+  return !connection?.saveData;
+}
+
+export function HeroTrailerBackground() {
+  const { t } = useTranslation();
+  const containerRef = useRef<HTMLDivElement>(null);
+  const scaledRef = useRef<HTMLDivElement>(null);
+  const hostRef = useRef<HTMLDivElement>(null);
+
+  const [trailer, setTrailer] = useState<TrendingTrailer | null>(null);
+  const [playing, setPlaying] = useState(false);
+
+  const mountedRef = useRef(true);
+  const visibleRef = useRef(true);
+  const loadingRef = useRef(false);
+  const queuedRef = useRef(false);
+  const seenRef = useRef<Set<string>>(new Set());
+  const playerRef = useRef<YouTubePlayer | null>(null);
+  const retryTimerRef = useRef<number | null>(null);
+
+  const loadNext = useCallback(async (): Promise<void> => {
+    if (!mountedRef.current) return;
+    if (loadingRef.current) {
+      queuedRef.current = true;
+      return;
+    }
+    loadingRef.current = true;
+    try {
+      if (seenRef.current.size >= SEEN_LIMIT) seenRef.current.clear();
+      const next = await loadTrendingTrailer(seenRef.current);
+      if (!mountedRef.current) return;
+      if (!next) {
+        if (retryTimerRef.current) window.clearTimeout(retryTimerRef.current);
+        retryTimerRef.current = window.setTimeout(() => {
+          retryTimerRef.current = null;
+          void loadNext();
+        }, NEXT_RETRY_MS);
+        return;
+      }
+      seenRef.current.add(`${next.media.type}:${next.media.id}`);
+      setPlaying(false);
+      setTrailer(next);
+    } finally {
+      loadingRef.current = false;
+      if (queuedRef.current && mountedRef.current) {
+        queuedRef.current = false;
+        window.setTimeout(() => void loadNext(), 120);
+      }
+    }
+  }, []);
+
+  // Kick off the first title once the page has settled, then keep rotating.
+  useEffect(() => {
+    mountedRef.current = true;
+    const startTimer = window.setTimeout(() => {
+      void loadNext();
+    }, START_DELAY_MS);
+    return () => {
+      mountedRef.current = false;
+      window.clearTimeout(startTimer);
+      if (retryTimerRef.current) {
+        window.clearTimeout(retryTimerRef.current);
+        retryTimerRef.current = null;
+      }
+    };
+  }, [loadNext]);
+
+  // Size the 16:9 player so it always covers the hero, and pause it when the
+  // hero is scrolled away or the app goes to the background.
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return undefined;
+
+    const updateScale = () => {
+      const scaled = scaledRef.current;
+      if (!scaled) return;
+      const rect = container.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+      const aspect = rect.width / rect.height;
+      const scale = Math.max(aspect / VIDEO_ASPECT, VIDEO_ASPECT / aspect);
+      scaled.style.transform = `translate(-50%, -50%) scale(${scale.toFixed(3)})`;
+    };
+    updateScale();
+
+    const applyPlayback = () => {
+      const player = playerRef.current;
+      if (!player) return;
+      if (visibleRef.current && !document.hidden) {
+        player.mute();
+        player.playVideo();
+      } else {
+        player.pauseVideo();
+      }
+    };
+
+    let resizeObserver: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== "undefined") {
+      resizeObserver = new ResizeObserver(updateScale);
+      resizeObserver.observe(container);
+    }
+    window.addEventListener("resize", updateScale);
+    window.addEventListener("orientationchange", updateScale);
+
+    let intersectionObserver: IntersectionObserver | null = null;
+    if (typeof IntersectionObserver !== "undefined") {
+      intersectionObserver = new IntersectionObserver(
+        (entries) => {
+          visibleRef.current = entries.some((entry) => entry.isIntersecting);
+          applyPlayback();
+        },
+        { threshold: 0.02 },
+      );
+      intersectionObserver.observe(container);
+    }
+    const onVisibility = () => applyPlayback();
+    document.addEventListener("visibilitychange", onVisibility);
+
+    // If autoplay was blocked, the first tap or key press on the page lets the
+    // muted trailer start.
+    const onGesture = () => applyPlayback();
+    window.addEventListener("pointerdown", onGesture, { passive: true });
+    window.addEventListener("keydown", onGesture);
+
+    return () => {
+      resizeObserver?.disconnect();
+      intersectionObserver?.disconnect();
+      window.removeEventListener("resize", updateScale);
+      window.removeEventListener("orientationchange", updateScale);
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("pointerdown", onGesture);
+      window.removeEventListener("keydown", onGesture);
+    };
+  }, []);
+
+  // One player per trailer: the previous one is torn down before the next
+  // title starts, and each title gets its own rotation timer.
+  useEffect(() => {
+    if (!trailer) return undefined;
+    let cancelled = false;
+    let showTimer: number | null = null;
+    let rotateTimer: number | null = null;
+    let errorTimer: number | null = null;
+
+    const rotate = () => {
+      if (!cancelled) void loadNext();
+    };
+
+    rotateTimer = window.setTimeout(rotate, ROTATE_MS);
+
+    const startPlayer = async () => {
+      if (!videoAllowed()) return;
+      try {
+        const api = await loadYouTubeApi();
+        if (cancelled) return;
+        const host = hostRef.current;
+        if (!host) return;
+        host.innerHTML = "";
+        const mount = document.createElement("div");
+        host.appendChild(mount);
+
+        const key = trailer.youtubeKey;
+        const playerVars: Record<string, string | number> = {
+          autoplay: 1,
+          mute: 1,
+          controls: 0,
+          disablekb: 1,
+          enablejsapi: 1,
+          fs: 0,
+          iv_load_policy: 3,
+          loop: 1,
+          modestbranding: 1,
+          playsinline: 1,
+          rel: 0,
+          playlist: key,
+        };
+        if (window.location.origin.startsWith("http")) playerVars.origin = window.location.origin;
+
+        const player = new api.Player(mount, {
+          width: "100%",
+          height: "100%",
+          videoId: key,
+          playerVars,
+          events: {
+            onReady: (event) => {
+              event.target.mute();
+              if (visibleRef.current && !document.hidden) event.target.playVideo();
+            },
+            onStateChange: (event) => {
+              if (cancelled) return;
+              if (event.data === 1) {
+                if (showTimer) window.clearTimeout(showTimer);
+                showTimer = window.setTimeout(() => {
+                  if (!cancelled) setPlaying(true);
+                }, VIDEO_SHOW_DELAY_MS);
+              } else if (event.data === 2) {
+                setPlaying(false);
+              } else if (event.data === 0) {
+                rotate();
+              }
+            },
+            onError: () => {
+              if (cancelled) return;
+              setPlaying(false);
+              if (errorTimer) window.clearTimeout(errorTimer);
+              errorTimer = window.setTimeout(rotate, 1200);
+            },
+          },
+        });
+        playerRef.current = player;
+      } catch {
+        // YouTube blocked or offline: the backdrop stays as it is.
+      }
+    };
+    void startPlayer();
+
+    return () => {
+      cancelled = true;
+      if (showTimer) window.clearTimeout(showTimer);
+      if (rotateTimer) window.clearTimeout(rotateTimer);
+      if (errorTimer) window.clearTimeout(errorTimer);
+      const player = playerRef.current;
+      playerRef.current = null;
+      if (player) {
+        try {
+          player.destroy();
+        } catch {
+          // already gone
+        }
+      }
+      const host = hostRef.current;
+      if (host) host.innerHTML = "";
+    };
+  }, [trailer, loadNext]);
+
+  return (
+    <>
+      <div ref={containerRef} aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
+        {trailer?.backdrop ? (
+          <div
+            className={`absolute inset-0 bg-cover bg-center transition-opacity duration-1000 ${playing ? "scale-105 opacity-70 blur-[1px]" : "opacity-70"}`}
+            style={{ backgroundImage: `url(${trailer.backdrop})` }}
+          />
+        ) : null}
+        <div
+          ref={scaledRef}
+          className="absolute left-1/2 top-1/2 h-full w-full will-change-transform"
+          style={{ transform: "translate(-50%, -50%)", opacity: playing ? 1 : 0, transition: "opacity 900ms ease" }}>
+          <div ref={hostRef} className="trailer-player-host h-full w-full" />
+        </div>
+        <div className="absolute inset-0 bg-gradient-to-t from-background-main via-background-main/35 to-background-main/70" />
+        <div className="absolute inset-x-0 bottom-0 h-40 bg-gradient-to-t from-background-main to-transparent" />
+      </div>
+      {trailer ? (
+        <div className="pointer-events-none absolute inset-x-0 top-[84px] z-10 flex justify-center px-4 sm:top-[88px]">
+          <Link
+            to={`/title/${encodeURIComponent(mediaItemToId(trailer.media))}`}
+            className="tabbable pointer-events-auto inline-flex max-w-full items-center gap-2 rounded-full border border-white/15 bg-black/50 px-3 py-1.5 text-xs font-semibold text-white backdrop-blur-md transition-colors hover:bg-black/70">
+            <Icon icon={Icons.PLAY} className="text-[0.6rem] text-buttons-purple" />
+            <span className="truncate">{t("home.hero.trendingNow", { title: trailer.title })}</span>
+          </Link>
+        </div>
+      ) : null}
+    </>
+  );
+}

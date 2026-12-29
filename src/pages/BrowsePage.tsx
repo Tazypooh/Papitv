@@ -202,26 +202,44 @@ export function BrowsePage() {
           ))}
         </div>
 
-        {/* Streaming services */}
+        {/* Streaming services - logos only, the name is in the tooltip/label */}
         {providers.length > 0 ? (
           <div className="mt-6">
             <p className="mb-3 text-xs font-bold uppercase tracking-wide text-type-secondary">
               {t("browse.providersTitle")}
               <span className="ml-2 font-medium normal-case tracking-normal text-type-secondary opacity-70">{t("browse.providersHint")}</span>
             </p>
-            <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
-              {providers.map((entry) => (
-                <button
-                  key={entry.id}
-                  type="button"
-                  onClick={() => toggleProvider(entry)}
-                  className={`tabbable flex shrink-0 items-center gap-2 rounded-full border px-3 py-1.5 text-sm font-medium transition-colors duration-100 ${
-                    provider?.id === entry.id ? CHIP_ACTIVE : CHIP_IDLE
-                  }`}>
-                  {entry.logo ? <img src={entry.logo} alt="" className="h-5 w-5 rounded" loading="lazy" /> : null}
-                  {entry.name}
-                </button>
-              ))}
+            <div className="-mx-1 flex gap-2.5 overflow-x-auto px-1 pb-1.5 sm:flex-wrap sm:overflow-visible sm:pb-0">
+              {providers.map((entry) => {
+                const active = provider?.id === entry.id;
+                return (
+                  <button
+                    key={entry.id}
+                    type="button"
+                    onClick={() => toggleProvider(entry)}
+                    aria-label={entry.name}
+                    aria-pressed={active}
+                    title={entry.name}
+                    className={`tabbable group relative h-12 w-12 shrink-0 overflow-hidden rounded-xl border bg-background-secondary transition-all duration-150 sm:h-14 sm:w-14 ${
+                      active
+                        ? "border-buttons-purple ring-2 ring-buttons-purple/70"
+                        : "border-utils-divider hover:border-type-secondary hover:brightness-110"
+                    }`}>
+                    {entry.logo ? (
+                      <img src={entry.logo} alt="" className="h-full w-full object-contain" loading="lazy" />
+                    ) : (
+                      <span className="flex h-full w-full items-center justify-center px-1 text-center text-[9px] font-bold uppercase leading-tight text-type-secondary">
+                        {entry.name.slice(0, 8)}
+                      </span>
+                    )}
+                    {active ? (
+                      <span className="pointer-events-none absolute right-0.5 top-0.5 flex h-4 w-4 items-center justify-center rounded-full bg-buttons-purple text-[8px] text-white shadow">
+                        <Icon icon={Icons.CHECKMARK} />
+                      </span>
+                    ) : null}
+                  </button>
+                );
+              })}
             </div>
           </div>
         ) : null}
