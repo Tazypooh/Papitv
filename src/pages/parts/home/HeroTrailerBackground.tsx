@@ -18,10 +18,11 @@ const ROTATE_MS = 45000;
 const NEXT_RETRY_MS = 20000;
 const VIDEO_SHOW_DELAY_MS = 700;
 // The old trailer dissolves into motes that get sucked into the beam, a beat of
-// empty sky follows, then the next trailer is spat back out of it.
-const SUCK_MS = 1400;
-const GAP_MS = 200;
-const PROJECT_MS = 1800;
+// empty sky follows, then the motes are spat back out and settle into the next
+// trailer's picture.
+const SUCK_MS = 2200;
+const GAP_MS = 250;
+const PROJECT_MS = 2800;
 // Where the saucer's beam sits, as a fraction of the hero.
 const BEAM_X = 0.5;
 const BEAM_Y = 0.045;
@@ -528,8 +529,8 @@ export function HeroTrailerBackground() {
       </div>
       {trailer ? (
         <div
-          className={`pointer-events-none absolute inset-x-0 top-[84px] z-10 flex justify-center px-4 transition-opacity duration-500 sm:top-[88px] ${
-            phase === "suck" ? "opacity-0" : "opacity-100"
+          className={`pointer-events-none absolute inset-x-0 top-[84px] z-10 flex justify-center px-4 transition-opacity duration-700 sm:top-[88px] ${
+            phase === "idle" ? "opacity-100" : "opacity-0"
           }`}>
           <Link
             key={trailer.youtubeKey}

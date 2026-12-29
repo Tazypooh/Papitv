@@ -214,12 +214,17 @@ export function createTrailerParticles(canvas: HTMLCanvasElement) {
         alpha = p.brightness * Math.min(1, local * 7);
         if (local > 0.82) alpha *= Math.max(0, 1 - (local - 0.82) / 0.18);
       } else {
+        // Fly out of the beam, settle into the picture's shape, then let the
+        // real image take over as the motes fade.
+        const arrive = 0.7;
+        const raw = (t - p.delay) / Math.max(0.05, arrive - p.delay);
+        const local = Math.max(0, Math.min(1, raw));
         const inv = 1 - local;
         const e = 1 - inv * inv * inv;
         x = ox + (p.x - ox) * e + Math.sin(local * Math.PI) * p.wobble;
         y = oy + (p.y - oy) * e;
         scale = 0.18 + e * 0.82;
-        const tail = t > 0.74 ? Math.max(0, 1 - (t - 0.74) / 0.26) : 1;
+        const tail = t > 0.78 ? Math.max(0, 1 - (t - 0.78) / 0.2) : 1;
         alpha = p.brightness * Math.min(1, local * 5) * tail;
       }
 
