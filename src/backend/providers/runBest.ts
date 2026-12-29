@@ -5,7 +5,7 @@ import { connectServerSideEvents, getRemoteProviderApis, makeProviderUrl } from 
 import { AUDIO_LANGUAGE_UNVERIFIED, isAllowedAudioProof } from "@/backend/providers/audioVerification";
 import { checkStream, STREAM_UNAVAILABLE } from "@/backend/providers/checkStream";
 import { getLocalSources } from "@/backend/providers/providerOverrides";
-import { isDeadSource, isUnreliableSource, sourcePriorityScore } from "@/backend/providers/sourceHealth";
+import { isDeadSource, sourcePriorityScore } from "@/backend/providers/sourceHealth";
 import { fetchEnglishCaptions, isEnglishSubtitleLanguage } from "@/backend/providers/subtitles";
 import { AudioLanguageProof } from "@/stores/player/utils/qualities";
 import type { ScrapeMediaWithOriginalLanguage } from "@/stores/player/slices/source";
@@ -30,7 +30,48 @@ type ScraperSource = {
   remote?: { url: string; embedIds: Set<string> };
 };
 
-export type PlayableRunOutput = RunOutput & { audioProof: AudioLanguageProof; sourceRank?: number };
+export type CandidateStrength = {
+  audioRank: number;
+  sourceRank: number;
+  quality: number;
+  captions: number;
+};
+
+export type PlayableRunOutput = RunOutput & {
+  audioProof: AudioLanguageProof;
+  sourceRank?: number;
+  strength?: CandidateStrength;
+};
+
+type RankedCandidate = {
+  output: PlayableRunOutput;
+  strength: CandidateStrength;
+  sourceIndex: number;
+  candidateIndex: number;
+};
+
+/** True when `next` is a better pick than `current`; the source order comes first. */
+export function isStrongerCandidate(next: PlayableRunOutput, current: PlayableRunOutput): boolean {
+  const left = next.strength;
+  const right = current.strength;
+  if (!left || !right) return (next.sourceRank ?? 0) > (current.sourceRank ?? 0);
+  if (left.audioRank !== right.audioRank) return left.audioRank > right.audioRank;
+  if (left.sourceRank !== right.sourceRank) return left.sourceRank > right.sourceRank;
+  if (left.quality !== right.quality) return left.quality > right.quality;
+  if (left.captions !== right.captions) return left.captions > right.captions;
+  return false;
+}
+
+function outranksCandidate(next: RankedCandidate, current: RankedCandidate): boolean {
+  const a = next.strength;
+  const b = current.strength;
+  if (a.audioRank !== b.audioRank) return a.audioRank > b.audioRank;
+  if (a.sourceRank !== b.sourceRank) return a.sourceRank > b.sourceRank;
+  if (a.quality !== b.quality) return a.quality > b.quality;
+  if (a.captions !== b.captions) return a.captions > b.captions;
+  if (next.sourceIndex !== current.sourceIndex) return next.sourceIndex < current.sourceIndex;
+  return next.candidateIndex < current.candidateIndex;
+}
 
 const qualityScore: Record<string, number> = {
   "4k": 60,
@@ -198,9 +239,7 @@ export async function runBest(
   const sources = [...alive, ...dead];
   events.init({ sourceIds: sources.map((source) => source.id) });
 
-  const bestEnglish: {
-    value: { output: PlayableRunOutput; score: number; audioRank: number; healthRank: number; captions: number; sourceIndex: number; candidateIndex: number } | null;
-  } = { value: null };
+  const bestEnglish: { value: RankedCandidate | null } = { value: null };
 
   let fallbackCaptions: Promise<Stream["captions"]> | null = null;
   const getFallbackCaptions = () => {
@@ -243,52 +282,24 @@ export async function runBest(
     // English and an actual English audio track keep their usual weight.
     const primaryLanguage = normalizeLanguageCode(audioProof.primaryLanguage);
     const audioRank = primaryLanguage === "en" ? 3 : primaryLanguage ? 1 : audioProof.tracks.length > 0 || declaresEnglishAudio(stream) ? 2 : 1;
-    // A source with a poor track record only starts when nothing more reliable
-    // has a verified stream.
-    const healthRank = isUnreliableSource(sourceId) ? 1 : 2;
-    const currentBest = bestEnglish.value;
     const sourceRank = sources[sourceIndex] ? rank(sources[sourceIndex]) : 0;
-    const candidate = { output: { sourceId, embedId, stream: playableStream, audioProof, sourceRank }, score, audioRank, healthRank, captions: ownCaptions, sourceIndex, candidateIndex };
+    // The curated source order decides between working sources (best source
+    // first); stream quality and subtitles only break ties inside that order.
+    const strength: CandidateStrength = { audioRank, sourceRank, quality: score, captions: ownCaptions };
+    const candidate: RankedCandidate = {
+      output: { sourceId, embedId, stream: playableStream, audioProof, sourceRank, strength },
+      strength,
+      sourceIndex,
+      candidateIndex,
+    };
     // A confirmed-playable alternative is kept in reserve even if it is not
     // the best one right now. The player starts it only if the first fails.
     events.playable?.(candidate.output);
 
-    if (!currentBest) {
+    const currentBest = bestEnglish.value;
+    if (!currentBest || outranksCandidate(candidate, currentBest)) {
       bestEnglish.value = candidate;
-      events.best?.(bestEnglish.value.output);
-      return "ok";
-    }
-
-    if (audioRank > currentBest.audioRank) {
-      bestEnglish.value = candidate;
-      events.best?.(bestEnglish.value.output);
-      return "ok";
-    }
-    if (audioRank < currentBest.audioRank) return "ok";
-
-    if (healthRank > currentBest.healthRank) {
-      bestEnglish.value = candidate;
-      events.best?.(bestEnglish.value.output);
-      return "ok";
-    }
-    if (healthRank < currentBest.healthRank) return "ok";
-
-    const currentCaptions = currentBest.captions;
-    const betterQuality = score > currentBest.score;
-    const betterSubtitles = score === currentBest.score && ownCaptions > currentCaptions;
-    const hasHigherPriority =
-      sourceIndex < currentBest.sourceIndex || (sourceIndex === currentBest.sourceIndex && candidateIndex < currentBest.candidateIndex);
-
-    if (betterQuality || betterSubtitles) {
-      bestEnglish.value = candidate;
-      events.best?.(bestEnglish.value.output);
-      return "ok";
-    }
-    if (score === currentBest.score && ownCaptions === currentCaptions && hasHigherPriority) {
-      bestEnglish.value = candidate;
-      // A better ranked source that matches the current best on quality should
-      // still be announced so the player can start from the healthier one.
-      events.best?.(bestEnglish.value.output);
+      events.best?.(candidate.output);
     }
     return "ok";
   };
@@ -487,12 +498,16 @@ export async function runBest(
   if (!options.backgroundRetryTop || isCancelled()) return initialBest;
 
   // The best providers sometimes fail on a single busy upstream or a dropped
-  // proxy request. Keep retrying those in the background (even after another
-  // source has started playing) so they can recover and join the source menu.
+  // proxy request. Keep checking the sources ranked above the one now playing
+  // (even after playback has started) so the best source available is always
+  // the one on screen; a source that loads later is switched to automatically.
   const retrySourceLimit = 8;
   const retryFamilies = new Set<string>();
   const retryTargets: Array<{ source: ScraperSource; index: number }> = [];
+  const initialBestIndex = bestEnglish.value?.sourceIndex ?? Number.POSITIVE_INFINITY;
   for (let index = 0; index < sources.length; index += 1) {
+    // Nothing ranked below the source that is already playing can improve it.
+    if (index >= initialBestIndex) break;
     const source = sources[index];
     const family = sourceFamily(source.id);
     if (retryFamilies.has(family)) continue;
@@ -502,13 +517,20 @@ export async function runBest(
   }
   if (retryTargets.length === 0) return initialBest;
 
-  const retryDelays = options.retryDelaysMs ?? [2500, 7000];
+  // While something plays, the top sources keep being rechecked for as long as
+  // the player stays open; when nothing played yet, two quick retries are enough
+  // before the scrape reports back and the player tries again.
+  const retryDelays = options.retryDelaysMs ?? (initialBest ? [2500, 7000, 15000, 30000, 60000] : [2500, 7000]);
+  const maxRounds = initialBest ? Number.POSITIVE_INFINITY : retryDelays.length;
   const runRetries = async () => {
-    for (const delayMs of retryDelays) {
+    for (let round = 0; round < maxRounds; round += 1) {
       if (isCancelled()) return;
-      await waitForRetry(delayMs, options.signal);
+      await waitForRetry(retryDelays[Math.min(round, retryDelays.length - 1)], options.signal);
       if (isCancelled()) return;
-      const remaining = retryTargets.filter((target) => outcomes.get(target.source.id) !== "success");
+      const bestSourceIndex = bestEnglish.value?.sourceIndex ?? Number.POSITIVE_INFINITY;
+      const remaining = retryTargets.filter(
+        (target) => outcomes.get(target.source.id) !== "success" && target.index < bestSourceIndex,
+      );
       if (remaining.length === 0) return;
       await Promise.all(remaining.map((target) => runSource(target.source, target.index)));
     }

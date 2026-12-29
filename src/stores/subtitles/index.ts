@@ -27,8 +27,6 @@ export interface SubtitleStyling {
   backgroundBlur: number;
 }
 
-export type SubtitleAutoDelayStatus = "idle" | "listening" | "matching" | "manual" | "unsupported";
-
 export interface SubtitleStore {
   lastSync: {
     lastSelectedLanguage: string | null;
@@ -38,19 +36,11 @@ export interface SubtitleStore {
   styling: SubtitleStyling;
   overrideCasing: boolean;
   delay: number;
-  delayManualAt: number;
-  autoDelay: boolean;
-  autoDelayLast: { confidence: number; delay: number; synced?: boolean } | null;
-  autoDelayStatus: SubtitleAutoDelayStatus;
   updateStyling(newStyling: Partial<SubtitleStyling>): void;
   setLanguage(language: string | null): void;
   setCustomSubs(): void;
   setOverrideCasing(enabled: boolean): void;
   setDelay(delay: number): void;
-  setAutoDelayValue(delay: number): void;
-  setAutoDelay(enabled: boolean): void;
-  setAutoDelayLast(value: { confidence: number; delay: number; synced?: boolean } | null): void;
-  setAutoDelayStatus(status: SubtitleAutoDelayStatus): void;
   importSubtitleLanguage(lang: string | null): void;
   resetSubtitleSpecificSettings(): void;
 }
@@ -65,10 +55,6 @@ export const useSubtitleStore = create(
       lastSelectedLanguage: "en",
       overrideCasing: false,
       delay: 0,
-      delayManualAt: 0,
-      autoDelay: true,
-      autoDelayLast: null,
-      autoDelayStatus: "idle",
       styling: {
         color: "#ffffff",
         backgroundOpacity: 0.5,
@@ -110,32 +96,6 @@ export const useSubtitleStore = create(
       setDelay(delay) {
         set((s) => {
           s.delay = Math.max(Math.min(3600, delay), -3600);
-          s.delayManualAt = Date.now();
-        });
-      },
-      setAutoDelayValue(delay) {
-        set((s) => {
-          s.delay = Math.max(Math.min(3600, delay), -3600);
-        });
-      },
-      setAutoDelay(enabled) {
-        set((s) => {
-          s.autoDelay = enabled;
-          if (enabled) {
-            s.delayManualAt = 0;
-          } else {
-            s.autoDelayLast = null;
-          }
-        });
-      },
-      setAutoDelayLast(value) {
-        set((s) => {
-          s.autoDelayLast = value;
-        });
-      },
-      setAutoDelayStatus(status) {
-        set((s) => {
-          s.autoDelayStatus = status;
         });
       },
       importSubtitleLanguage(lang) {
@@ -148,29 +108,26 @@ export const useSubtitleStore = create(
     })),
     {
       name: "__MW::subtitles",
-      version: 2,
+      version: 3,
       migrate: (persistedState) => {
         if (!persistedState || typeof persistedState !== "object") {
           return persistedState as SubtitleStore;
         }
-        // The old auto delay could leave subtitles badly delayed or switched
-        // off. This update turns the new automatic sync on once for everyone,
-        // with a clean delay, while still letting people turn it off afterwards.
-        return {
-          ...(persistedState as Partial<SubtitleStore>),
-          autoDelay: true,
-          autoDelayLast: null,
-          autoDelayStatus: "idle",
-          delay: 0,
-          delayManualAt: 0,
-        } as SubtitleStore;
+        const state = { ...(persistedState as Record<string, unknown>) };
+        // Automatic subtitle delay was removed; keep only the settings that
+        // still exist and start the manual delay from a clean value.
+        delete state.autoDelay;
+        delete state.autoDelayLast;
+        delete state.autoDelayStatus;
+        delete state.delayManualAt;
+        state.delay = 0;
+        return state as unknown as SubtitleStore;
       },
       merge: (persisted, current) => {
         const merged = merge({}, current, persisted);
         merged.enabled = true;
         merged.lastSelectedLanguage = "en";
         merged.lastSync.lastSelectedLanguage = "en";
-        merged.autoDelayStatus = "idle";
         return merged;
       },
     },

@@ -33,7 +33,6 @@ function cleanPartySubtitles(value) {
   const subtitles = {
     enabled: value.enabled === true,
     delay: Number.isFinite(delay) ? Math.max(-3600, Math.min(3600, delay)) : 0,
-    autoDelay: value.autoDelay === true,
     overrideCasing: value.overrideCasing === true,
   };
   const captionId = cleanText(value.captionId, 160);

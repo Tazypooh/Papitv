@@ -1,7 +1,6 @@
 import { ReactNode, RefObject, useEffect, useRef } from "react";
 
 import { OverlayDisplay } from "@/components/overlays/OverlayDisplay";
-import { AutoSubtitleDelay } from "@/components/player/internals/AutoSubtitleDelay";
 import { CastingInternal } from "@/components/player/internals/CastingInternal";
 import { HeadUpdater } from "@/components/player/internals/HeadUpdater";
 import { KeyboardEvents } from "@/components/player/internals/KeyboardEvents";
@@ -89,7 +88,6 @@ export function Container(props: PlayerProps) {
         <ThumbnailScraper />
         <CastingInternal />
         <VideoContainer />
-        <AutoSubtitleDelay />
         <ProgressSaver />
         <KeyboardEvents />
         <MediaSession />

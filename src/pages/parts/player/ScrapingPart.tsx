@@ -13,6 +13,7 @@ import { WarningPart } from "../util/WarningPart";
 export interface ScrapingProps {
   media: ScrapeMediaWithOriginalLanguage;
   onPlayable?: (stream: PlayableRunOutput) => void;
+  onBetter?: (stream: PlayableRunOutput) => void;
   onGetStream?: (stream: PlayableRunOutput | null) => void;
   onResult?: (sources: Record<string, ScrapingSegment>, sourceOrder: ScrapingItems[]) => void;
 }
@@ -45,7 +46,7 @@ export function ScrapingPart(props: ScrapingProps) {
     (async () => {
       let output: PlayableRunOutput | null = null;
       for (let attempt = 0; attempt < MAX_SCRAPE_ATTEMPTS; attempt += 1) {
-        output = await startScraping(props.media, props.onPlayable);
+        output = await startScraping(props.media, props.onPlayable, props.onBetter);
         if (output) break;
         if (attempt === MAX_SCRAPE_ATTEMPTS - 1) break;
         if (!shouldRetryScrape(getScrapeSnapshot().sources)) break;

@@ -98,7 +98,6 @@ function buildSubtitleState(captions: CaptionListItem[]): WatchPartySubtitleStat
   const base: WatchPartySubtitleState = {
     enabled: subtitleStore.enabled,
     delay: subtitleStore.delay,
-    autoDelay: subtitleStore.autoDelay,
     overrideCasing: subtitleStore.overrideCasing,
   };
   if (!selected) return base;
@@ -180,8 +179,8 @@ export function WatchPartySync() {
     updatePartyPresence(partyId, participants);
   }, [participants, partyId]);
 
-  // Followers get their subtitle timing from the host, so local auto delay
-  // must not run and fight the host's delay.
+  // Followers get their subtitle timing from the host, so local subtitle
+  // controls must not run and fight the host's delay.
   useEffect(() => {
     setWatchPartyRemoteSubtitlesControlled(!!partyId && !isHost);
   }, [isHost, partyId]);
@@ -209,7 +208,6 @@ export function WatchPartySync() {
       const delay = Math.max(-3600, Math.min(3600, Number.isFinite(subtitles.delay) ? subtitles.delay : 0));
       const applySettings = () => {
         const store = useSubtitleStore.getState();
-        if (store.autoDelay !== subtitles.autoDelay) store.setAutoDelay(subtitles.autoDelay);
         if (subtitles.overrideCasing !== undefined && store.overrideCasing !== subtitles.overrideCasing) {
           store.setOverrideCasing(subtitles.overrideCasing);
         }
@@ -483,20 +481,17 @@ export function WatchPartySync() {
 
     const initialSubtitles = useSubtitleStore.getState();
     let lastEnabled = initialSubtitles.enabled;
-    let lastAutoDelay = initialSubtitles.autoDelay;
     let lastOverrideCasing = initialSubtitles.overrideCasing;
     let lastDelay = initialSubtitles.delay;
     const unsubscribeSubtitles = useSubtitleStore.subscribe((state) => {
       if (
         state.enabled === lastEnabled &&
-        state.autoDelay === lastAutoDelay &&
         state.overrideCasing === lastOverrideCasing &&
         Math.abs(state.delay - lastDelay) <= 0.02
       ) {
         return;
       }
       lastEnabled = state.enabled;
-      lastAutoDelay = state.autoDelay;
       lastOverrideCasing = state.overrideCasing;
       lastDelay = state.delay;
       queuePublish();
@@ -560,20 +555,17 @@ export function WatchPartySync() {
 
     const initialSubtitles = useSubtitleStore.getState();
     let lastEnabled = initialSubtitles.enabled;
-    let lastAutoDelay = initialSubtitles.autoDelay;
     let lastCasing = initialSubtitles.overrideCasing;
     let lastDelay = initialSubtitles.delay;
     const unsubscribeSubtitles = useSubtitleStore.subscribe((state) => {
       if (
         state.enabled === lastEnabled &&
-        state.autoDelay === lastAutoDelay &&
         state.overrideCasing === lastCasing &&
         Math.abs(state.delay - lastDelay) <= 0.02
       ) {
         return;
       }
       lastEnabled = state.enabled;
-      lastAutoDelay = state.autoDelay;
       lastCasing = state.overrideCasing;
       lastDelay = state.delay;
       apply();

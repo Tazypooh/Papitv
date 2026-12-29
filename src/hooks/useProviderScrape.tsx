@@ -165,7 +165,7 @@ export function useScrape() {
   const { sources, sourceOrder, currentSource, updateEvent, discoverEmbedsEvent, initEvent, getResult, getScrapeSnapshot, startEvent, startScrape } = useBaseScrape();
 
   const startScraping = useCallback(
-    async (media: ScrapeMediaWithOriginalLanguage, onPlayable?: (output: PlayableRunOutput) => void) => {
+    async (media: ScrapeMediaWithOriginalLanguage, onPlayable?: (output: PlayableRunOutput) => void, onBetter?: (output: PlayableRunOutput) => void) => {
       // A new episode supersedes the one still sweeping sources for the last one.
       const controller = new AbortController();
       activeScrapeController?.abort();
@@ -236,7 +236,10 @@ export function useScrape() {
           discoverEmbeds: discoverEmbedsEvent,
           playable: onPlayable,
           best: (candidate) => {
-            if (settled) return;
+            if (settled) {
+              onBetter?.(candidate);
+              return;
+            }
             preloadStream(candidate.stream);
             const previous = pendingBest;
             pendingBest = candidate;

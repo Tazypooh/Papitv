@@ -30,7 +30,7 @@ vi.mock("@/backend/helpers/providerApi", () => ({
 
 import type { ProviderControls, Stream } from "@movie-web/providers";
 
-import { runBest } from "@/backend/providers/runBest";
+import { isStrongerCandidate, PlayableRunOutput, runBest } from "@/backend/providers/runBest";
 import { recordSourceHealth, resetSourceHealthForTests } from "@/backend/providers/sourceHealth";
 
 function fileStream(quality: string, audioLanguage?: string): Stream {
@@ -196,7 +196,7 @@ describe("runBest", () => {
     expect(runSourceScraper).toHaveBeenCalledWith(expect.objectContaining({ id: "series-only" }));
   });
 
-  it("ranks only verified English candidates by quality", async () => {
+  it("uses the higher-ranked source ahead of a lower-ranked one with more quality", async () => {
     getBuiltinSourcesMock.mockReturnValue([source("english-low", 2), source("english-high", 1)]);
     const streams: Record<string, Stream> = {
       "english-low": fileStream("720", "en"),
@@ -207,7 +207,7 @@ describe("runBest", () => {
 
     const result = await runBest(providers, { type: "movie" } as any, createEvents());
 
-    expect(result?.sourceId).toBe("english-high");
+    expect(result?.sourceId).toBe("english-low");
   });
 
   it("continues through unverified streams and ignores embeds outside the browser provider list", async () => {
@@ -257,7 +257,7 @@ describe("runBest", () => {
     expect(runSourceScraper).toHaveBeenCalledTimes(sources.length);
   });
 
-  it("announces a fast low-ranked source while higher-ranked sources are still hanging", async () => {
+  it("announces a fast low-ranked source while higher-ranked hang, then swaps when the better one arrives", async () => {
     getBuiltinSourcesMock.mockReturnValue([source("slow", 2), source("fast", 1)]);
     const deferred: Record<string, (value: any) => void> = {};
     const runSourceScraper = vi.fn(
@@ -278,7 +278,8 @@ describe("runBest", () => {
 
     deferred.slow({ stream: [fileStream("480", "en")], embeds: [] });
     const result = await scrapePromise;
-    expect(result?.sourceId).toBe("fast");
+    expect(events.best.mock.calls[1][0].sourceId).toBe("slow");
+    expect(result?.sourceId).toBe("slow");
   });
 
   it("tries sources with a history of working before recently failing ones", async () => {
@@ -488,7 +489,7 @@ describe("runBest", () => {
   });
 
   it("announces the first verified stream right away and each strictly better one after", async () => {
-    getBuiltinSourcesMock.mockReturnValue([source("mid", 3), source("high", 2), source("low", 1)]);
+    getBuiltinSourcesMock.mockReturnValue([source("mid", 2), source("high", 3), source("low", 1)]);
     const deferred: Record<string, (value: any) => void> = {};
     const runSourceScraper = vi.fn(
       ({ id }: { id: string }) =>
@@ -582,7 +583,7 @@ describe("runBest", () => {
   });
 
   it("swaps to a same-quality stream that carries subtitles", async () => {
-    getBuiltinSourcesMock.mockReturnValue([source("plain", 2), source("subbed", 1)]);
+    getBuiltinSourcesMock.mockReturnValue([source("plain", 2), source("subbed", 2)]);
     const deferred: Record<string, (value: any) => void> = {};
     const runSourceScraper = vi.fn(
       ({ id }: { id: string }) =>
@@ -634,6 +635,7 @@ describe("runBest", () => {
 
     expect(result?.sourceId).toBe("backup");
     await until(() => events.playable.mock.calls.some(([candidate]) => candidate.sourceId === "top"));
+    expect(events.best.mock.calls.some(([candidate]) => candidate.sourceId === "top")).toBe(true);
     expect(events.update).toHaveBeenCalledWith(expect.objectContaining({ id: "top", status: "success" }));
     expect(topAttempts).toBe(3);
     resetSourceHealthForTests();
@@ -681,6 +683,45 @@ describe("runBest", () => {
     expect(result?.sourceId).toBe("backup");
     expect(topAttempts).toBe(1);
     resetSourceHealthForTests();
+  });
+
+  it("does not recheck sources ranked below the one already playing", async () => {
+    resetSourceHealthForTests();
+    getBuiltinSourcesMock.mockReturnValue([source("top", 10), source("low", 1)]);
+    let lowAttempts = 0;
+    const runSourceScraper = vi.fn(async ({ id }: { id: string }) => {
+      if (id === "low") {
+        lowAttempts += 1;
+        throw new NotFoundErrorMock("No streams found");
+      }
+      return { stream: [fileStream("1080", "en")], embeds: [] };
+    });
+    const providers = createProviders(["top", "low"], [], runSourceScraper);
+    const events = { ...createEvents(), playable: vi.fn(), best: vi.fn() };
+
+    const result = await runBest(providers, { type: "movie" } as any, events, [], {
+      backgroundRetryTop: true,
+      retryDelaysMs: [1, 1],
+    });
+    await new Promise((resolve) => setTimeout(resolve, 10));
+
+    expect(result?.sourceId).toBe("top");
+    expect(lowAttempts).toBe(1);
+    resetSourceHealthForTests();
+  });
+
+  it("ranks a better source above a lower-ranked source with more quality", () => {
+    const higher = {
+      sourceId: "top",
+      strength: { audioRank: 2, sourceRank: 900, quality: 40, captions: 0 },
+    } as PlayableRunOutput;
+    const lower = {
+      sourceId: "backup",
+      strength: { audioRank: 2, sourceRank: 800, quality: 60, captions: 2 },
+    } as PlayableRunOutput;
+
+    expect(isStrongerCandidate(higher, lower)).toBe(true);
+    expect(isStrongerCandidate(lower, higher)).toBe(false);
   });
 });
 

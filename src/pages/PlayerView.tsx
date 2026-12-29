@@ -4,10 +4,11 @@ import { useSourceAvailability } from "@/stores/sourceAvailability";
 import { Navigate, useLocation, useNavigate, useParams } from "react-router-dom";
 import { useAsync } from "react-use";
 
+import { getCachedMetadata } from "@/backend/helpers/providerApi";
 import { usePlayer } from "@/components/player/hooks/usePlayer";
 import { usePlayerMeta } from "@/components/player/hooks/usePlayerMeta";
-import { PlayableRunOutput } from "@/backend/providers/runBest";
-import { recordSourceHealth } from "@/backend/providers/sourceHealth";
+import { isStrongerCandidate, PlayableRunOutput } from "@/backend/providers/runBest";
+import { recordSourceHealth, sourcePriorityScore } from "@/backend/providers/sourceHealth";
 import { recoverSourceInBackground, SourceRecoveryHandle } from "@/backend/providers/sourceRecovery";
 import { createStartupQueue } from "@/backend/providers/startupQueue";
 import { Loading } from "@/components/layout/Loading";
@@ -26,6 +27,12 @@ import { PlayerMeta, playerStatus } from "@/stores/player/slices/source";
 import { usePlayerStore } from "@/stores/player/store";
 import { needsOnboarding } from "@/utils/onboarding";
 import { parseTimestamp } from "@/utils/timestamp";
+
+function sourcePriority(sourceId: string): number {
+  const meta = getCachedMetadata().find((entry) => entry.type === "source" && entry.id === sourceId);
+  const rank = meta && "rank" in meta && typeof meta.rank === "number" ? meta.rank : 0;
+  return sourcePriorityScore(sourceId, rank);
+}
 
 export function RealPlayerView() {
   const navigate = useNavigate();
@@ -51,7 +58,10 @@ export function RealPlayerView() {
   });
   const queue = useMemo(() => createStartupQueue(), [paramsData]);
   const selected = usePlayerStore((state) => state.source);
+  const activeSourceId = usePlayerStore((state) => state.sourceId);
   const display = usePlayerStore((state) => state.display);
+  const playedCandidate = useRef<PlayableRunOutput | null>(null);
+  const pendingBetter = useRef<PlayableRunOutput | null>(null);
   useEffect(() => {
     if (!display) return;
     const onPlay = () => {
@@ -67,6 +77,8 @@ export function RealPlayerView() {
   useEffect(() => {
     automaticSource.current = null;
     initialPosition.current = undefined;
+    playedCandidate.current = null;
+    pendingBetter.current = null;
     setExhausted(false);
     reset();
   }, [paramsData, reset]);
@@ -94,6 +106,7 @@ export function RealPlayerView() {
   const playAfterScrape = useCallback(
     (out: PlayableRunOutput | null) => {
       if (!out) return;
+      playedCandidate.current = out;
 
       let startAt: number | undefined;
       if (startAtParam) startAt = parseTimestamp(startAtParam) ?? undefined;
@@ -123,6 +136,55 @@ export function RealPlayerView() {
     },
     [playMedia, scrapeMedia, startAtParam, shouldStartFromBeginning, setShouldStartFromBeginning, queue],
   );
+
+  // While a source plays, keep an eye on the better-ranked ones: the moment a
+  // better source loads (a retried top source recovering, for example), hand
+  // playback over to it without losing the viewer's place.
+  const switchToBetterSource = useCallback(
+    (out: PlayableRunOutput) => {
+      const store = usePlayerStore.getState();
+      if (store.status !== playerStatus.PLAYING || !store.sourceId || !store.source) {
+        const pending = pendingBetter.current;
+        if (!pending || isStrongerCandidate(out, pending)) pendingBetter.current = out;
+        return;
+      }
+      pendingBetter.current = null;
+      const current = playedCandidate.current && playedCandidate.current.sourceId === store.sourceId ? playedCandidate.current : null;
+      if (current) {
+        if (!isStrongerCandidate(out, current)) return;
+      } else {
+        // The viewer picked the current source by hand; only a better-ranked
+        // one replaces it.
+        if (out.sourceId === store.sourceId) return;
+        if (sourcePriority(out.sourceId) <= sourcePriority(store.sourceId)) return;
+      }
+      const at = Math.max(0, store.progress.time || 0);
+      const source = convertRunoutputToSource(out, out.audioProof);
+      const captions = convertProviderCaption(out.stream.captions);
+      const wasPaused = store.mediaPlaying.isPaused;
+      playedCandidate.current = out;
+      useSourceAvailability.getState().setStatus(out.sourceId, "success");
+      queue.markTried(out);
+      store.setCaption(null);
+      store.setSource(source, captions, at);
+      store.setSourceId(out.sourceId);
+      store.setStatus(playerStatus.PLAYING);
+      if (wasPaused) usePlayerStore.getState().display?.pause();
+    },
+    [queue],
+  );
+
+  useEffect(() => {
+    if (playedCandidate.current && playedCandidate.current.sourceId !== activeSourceId) {
+      playedCandidate.current = null;
+    }
+  }, [activeSourceId]);
+
+  useEffect(() => {
+    if (status !== playerStatus.PLAYING || !activeSourceId) return;
+    const pending = pendingBetter.current;
+    if (pending) switchToBetterSource(pending);
+  }, [status, activeSourceId, switchToBetterSource]);
 
   const playNext = useRef(playAfterScrape);
   useEffect(() => { playNext.current = playAfterScrape; }, [playAfterScrape]);
@@ -167,6 +229,7 @@ export function RealPlayerView() {
             setScrapeNotFound();
           }}
           onPlayable={queue.add}
+          onBetter={switchToBetterSource}
           onGetStream={playAfterScrape}
         />
       ) : null}

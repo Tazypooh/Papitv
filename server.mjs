@@ -19,7 +19,6 @@ import {
   mapProxyResponseHeaders,
   unwrapProxyDestination,
 } from "./server/proxyHeaders.mjs";
-import { MAX_TRANSCRIBE_BYTES, cleanLanguage, transcribeWithDeepgram } from "./server/transcribe.mjs";
 
 const ROOT = resolve("dist");
 const PORT = Number(process.env.PORT || 8080);
@@ -143,53 +142,6 @@ async function readJson(req, maxLength = 16_384) {
   return body ? JSON.parse(body) : {};
 }
 
-async function readBinary(req, maxLength) {
-  const chunks = [];
-  let total = 0;
-  for await (const chunk of req) {
-    const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
-    total += buffer.length;
-    if (total > maxLength) throw new Error("request too large");
-    chunks.push(buffer);
-  }
-  return Buffer.concat(chunks);
-}
-
-async function handleTranscribe(req, res, url) {
-  if (req.method === "OPTIONS") {
-    res.writeHead(204, CORS);
-    res.end();
-    return;
-  }
-  if (req.method !== "POST") return sendJson(res, 405, { error: "method not allowed" });
-  const apiKey = String(process.env.DEEPGRAM_API_KEY || "").trim();
-  if (!apiKey) return sendJson(res, 503, { error: "Transcription is not configured." });
-
-  let audio;
-  try {
-    audio = await readBinary(req, MAX_TRANSCRIBE_BYTES);
-  } catch (error) {
-    const message = error instanceof Error ? error.message : "invalid request";
-    return sendJson(res, message === "request too large" ? 413 : 400, { error: message });
-  }
-  if (audio.length === 0) return sendJson(res, 400, { error: "missing audio" });
-
-  try {
-    const words = await transcribeWithDeepgram({
-      apiKey,
-      audio,
-      language: cleanLanguage(url.searchParams.get("language")),
-      contentType: String(req.headers["content-type"] || "audio/wav"),
-    });
-    return sendJson(res, 200, { words });
-  } catch (error) {
-    const status = error?.code === "rate_limited" ? 429 : 500;
-    return sendJson(res, status, {
-      error: error instanceof Error ? error.message : "Transcription failed",
-    });
-  }
-}
-
 function validParticipantId(value) {
   return typeof value === "string" && /^[A-Za-z0-9_-]{8,100}$/.test(value);
 }
@@ -204,7 +156,6 @@ function cleanPartySubtitles(value) {
   const subtitles = {
     enabled: value.enabled === true,
     delay: Number.isFinite(delay) ? Math.max(-3600, Math.min(3600, delay)) : 0,
-    autoDelay: value.autoDelay === true,
     overrideCasing: value.overrideCasing === true,
   };
   const captionId = cleanText(value.captionId, 160);
@@ -573,15 +524,6 @@ const server = createServer((req, res) => {
     handleProxy(req, res, url).catch(() => {
       if (!res.headersSent) res.writeHead(502, CORS);
       res.end();
-    });
-    return;
-  }
-
-  // Speech-to-text for subtitle sync; needs DEEPGRAM_API_KEY at runtime.
-  if (url.pathname === "/api/transcribe") {
-    handleTranscribe(req, res, url).catch(() => {
-      if (!res.headersSent) sendJson(res, 500, { error: "transcription service error" });
-      else res.end();
     });
     return;
   }

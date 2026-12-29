@@ -74,6 +74,9 @@
   },
   "browse": {
     "categories": {
+      "anime": "Animation",
+      "classics": "Throwbacks",
+      "gems": "Hidden gems",
       "nowMovie": "In cinemas",
       "nowTv": "Airing today",
       "popular": "Popular",
@@ -86,8 +89,10 @@
     "genresTitle": "Genres",
     "loadMore": "Show more",
     "loading": "Loading titles…",
+    "providersHint": "Pick a service to see what's on it — tap it again to clear.",
+    "providersTitle": "Streaming services",
     "retry": "Try again",
-    "subtitle": "Movies and TV shows by what's hot, the top rated, and every genre.",
+    "subtitle": "Movies and TV shows by what's hot, top rated, every genre and streaming service.",
     "title": "Browse",
     "types": {
       "movie": "Movies",
@@ -287,6 +292,7 @@
       "download": "Get the app",
       "feedback": "Feedback",
       "logout": "Log out",
+      "random": "Random",
       "register": "Sync to cloud",
       "settings": "Settings",
       "support": "Support"
@@ -509,7 +515,6 @@
         "customizeLabel": "Customize",
         "offChoice": "Off",
         "settings": {
-          "autoDelay": "Auto delay",
           "backlink": "Custom subtitles",
           "delay": "Subtitle delay",
           "fixCapitals": "Fix capitalization"

@@ -1,7 +1,15 @@
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { loadBrowseGenres, loadBrowsePage, BrowseCategory, BrowseGenre, BrowseType } from "@/backend/recommendation/browse";
+import {
+  loadBrowseGenres,
+  loadBrowsePage,
+  loadBrowseProviders,
+  BrowseCategory,
+  BrowseGenre,
+  BrowseProvider,
+  BrowseType,
+} from "@/backend/recommendation/browse";
 import { RecommendationItem } from "@/backend/recommendation/types";
 import { Button } from "@/components/buttons/Button";
 import { Icon, Icons } from "@/components/Icon";
@@ -28,6 +36,8 @@ export function BrowsePage() {
   const [category, setCategory] = useState<BrowseCategory>("trending");
   const [genre, setGenre] = useState<BrowseGenre | null>(null);
   const [genres, setGenres] = useState<BrowseGenre[]>([]);
+  const [provider, setProvider] = useState<BrowseProvider | null>(null);
+  const [providers, setProviders] = useState<BrowseProvider[]>([]);
 
   const [items, setItems] = useState<RecommendationItem[]>([]);
   const [page, setPage] = useState(1);
@@ -53,6 +63,22 @@ export function BrowsePage() {
     };
   }, [type]);
 
+  // Streaming services for the chosen type.
+  useEffect(() => {
+    let cancelled = false;
+    setProviders([]);
+    loadBrowseProviders(type)
+      .then((list) => {
+        if (!cancelled) setProviders(list);
+      })
+      .catch(() => {
+        if (!cancelled) setProviders([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [type]);
+
   // First page of whatever is selected.
   useEffect(() => {
     let cancelled = false;
@@ -61,7 +87,7 @@ export function BrowsePage() {
     setItems([]);
     setPage(1);
     setTotalPages(1);
-    loadBrowsePage({ type, category, genreId: genre?.id ?? null, page: 1, ratings })
+    loadBrowsePage({ type, category, genreId: genre?.id ?? null, providerId: provider?.id ?? null, page: 1, ratings })
       .then((result) => {
         if (cancelled) return;
         setItems(result.items);
@@ -77,13 +103,14 @@ export function BrowsePage() {
     return () => {
       cancelled = true;
     };
-  }, [type, category, genre?.id, ratings, reloadTick]);
+  }, [type, category, genre?.id, provider?.id, ratings, reloadTick]);
 
   const chooseType = useCallback(
     (next: BrowseType) => {
       if (next === type) return;
       setType(next);
       setGenre(null);
+      setProvider(null);
       setCategory((current) => (current === "now" ? "trending" : current));
     },
     [type],
@@ -98,11 +125,22 @@ export function BrowsePage() {
     setGenre((current) => (current?.id === next.id ? null : next));
   }, []);
 
+  const toggleProvider = useCallback((next: BrowseProvider) => {
+    setProvider((current) => (current?.id === next.id ? null : next));
+  }, []);
+
   const loadMore = useCallback(async () => {
     if (loading || loadingMore || page >= totalPages) return;
     setLoadingMore(true);
     try {
-      const result = await loadBrowsePage({ type, category, genreId: genre?.id ?? null, page: page + 1, ratings });
+      const result = await loadBrowsePage({
+        type,
+        category,
+        genreId: genre?.id ?? null,
+        providerId: provider?.id ?? null,
+        page: page + 1,
+        ratings,
+      });
       setItems((previous) => {
         const seen = new Set(previous.map((item) => item.title.key));
         return [...previous, ...result.items.filter((item) => !seen.has(item.title.key))];
@@ -114,13 +152,16 @@ export function BrowsePage() {
     } finally {
       setLoadingMore(false);
     }
-  }, [category, genre?.id, loading, loadingMore, page, ratings, totalPages, type]);
+  }, [category, genre?.id, loading, loadingMore, page, provider?.id, ratings, totalPages, type]);
 
   const categories: { id: BrowseCategory; label: string }[] = [
     { id: "trending", label: t("browse.categories.trending") },
     { id: "top", label: t("browse.categories.top") },
     { id: "popular", label: t("browse.categories.popular") },
     { id: "now", label: type === "show" ? t("browse.categories.nowTv") : t("browse.categories.nowMovie") },
+    { id: "gems", label: t("browse.categories.gems") },
+    { id: "classics", label: t("browse.categories.classics") },
+    { id: "anime", label: t("browse.categories.anime") },
   ];
 
   return (
@@ -148,7 +189,7 @@ export function BrowsePage() {
           </button>
         </div>
 
-        {/* Trending / Top rated / Popular / New */}
+        {/* Trending / Top rated / Popular / New / collections */}
         <div className="flex flex-wrap gap-2">
           {categories.map((entry) => (
             <button
@@ -160,6 +201,30 @@ export function BrowsePage() {
             </button>
           ))}
         </div>
+
+        {/* Streaming services */}
+        {providers.length > 0 ? (
+          <div className="mt-6">
+            <p className="mb-3 text-xs font-bold uppercase tracking-wide text-type-secondary">
+              {t("browse.providersTitle")}
+              <span className="ml-2 font-medium normal-case tracking-normal text-type-secondary opacity-70">{t("browse.providersHint")}</span>
+            </p>
+            <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
+              {providers.map((entry) => (
+                <button
+                  key={entry.id}
+                  type="button"
+                  onClick={() => toggleProvider(entry)}
+                  className={`tabbable flex shrink-0 items-center gap-2 rounded-full border px-3 py-1.5 text-sm font-medium transition-colors duration-100 ${
+                    provider?.id === entry.id ? CHIP_ACTIVE : CHIP_IDLE
+                  }`}>
+                  {entry.logo ? <img src={entry.logo} alt="" className="h-5 w-5 rounded" loading="lazy" /> : null}
+                  {entry.name}
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : null}
 
         {/* Genres */}
         {genres.length > 0 ? (

@@ -1,7 +1,10 @@
+import { useCallback, useState } from "react";
 import classNames from "classnames";
 import { useTranslation } from "react-i18next";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 
+import { mediaItemToId } from "@/backend/metadata/tmdb";
+import { loadRandomTitle } from "@/backend/recommendation/browse";
 import { NoUserAvatar, UserAvatar } from "@/components/Avatar";
 import { Icon, Icons } from "@/components/Icon";
 import { LinksDropdown } from "@/components/LinksDropdown";
@@ -22,6 +25,22 @@ export function Navigation(props: NavigationProps) {
   const bannerHeight = useBannerSize();
   const { loggedIn } = useAuth();
   const { t } = useTranslation();
+  const navigate = useNavigate();
+  const [picking, setPicking] = useState(false);
+
+  // The dice button: look up a random movie or show and open its page.
+  const pickRandom = useCallback(async () => {
+    if (picking) return;
+    setPicking(true);
+    try {
+      const media = await loadRandomTitle();
+      if (media) navigate(`/title/${encodeURIComponent(mediaItemToId(media))}`);
+    } catch {
+      // Stay where the viewer is when the lookup fails.
+    } finally {
+      setPicking(false);
+    }
+  }, [navigate, picking]);
 
   return (
     <>
@@ -79,6 +98,16 @@ export function Navigation(props: NavigationProps) {
                 <Icon className="text-lg" icon={Icons.FILM} />
                 {t("navigation.menu.browse")}
               </Link>
+              <button
+                type="button"
+                onClick={() => void pickRandom()}
+                disabled={picking}
+                title={t("navigation.menu.random")}
+                aria-label={t("navigation.menu.random")}
+                className="tabbable flex items-center gap-1.5 rounded-full bg-pill-background bg-opacity-50 px-3 py-2 text-xs font-bold text-white backdrop-blur-lg transition-[background,transform] duration-100 hover:scale-105 hover:bg-pill-backgroundHover disabled:opacity-60 ssm:text-sm">
+                <Icon className={`text-lg ${picking ? "animate-spin" : ""}`} icon={Icons.DICE} />
+                <span className="hidden ssm:inline">{t("navigation.menu.random")}</span>
+              </button>
               <Link
                 to="/feedback"
                 className="tabbable flex items-center gap-1.5 rounded-full bg-pill-background bg-opacity-50 px-3 py-2 text-xs font-bold text-white backdrop-blur-lg transition-[background,transform] duration-100 hover:scale-105 hover:bg-pill-backgroundHover ssm:text-sm">

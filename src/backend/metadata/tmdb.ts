@@ -246,6 +246,17 @@ export function getTmdbGenres(type: "movie" | "tv"): Promise<TMDBGenreListResult
   return get<TMDBGenreListResult>(`/genre/${type}/list`);
 }
 
+export interface TMDBWatchProvider {
+  provider_id: number;
+  provider_name: string;
+  logo_path: string | null;
+  display_priority?: number;
+}
+
+export function getTmdbWatchProviders(type: "movie" | "tv"): Promise<{ results: TMDBWatchProvider[] }> {
+  return get<{ results: TMDBWatchProvider[] }>(`/watch/providers/${type}`, { watch_region: "US", language: "en-US" });
+}
+
 // Conditional type which for inferring the return type based on the content type
 type MediaDetailReturn<T extends TMDBContentTypes> = T extends TMDBContentTypes.MOVIE ? TMDBMovieData : T extends TMDBContentTypes.TV ? TMDBShowData : never;
 

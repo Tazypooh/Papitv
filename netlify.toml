@@ -1,5 +1,5 @@
 [build]
-  command = "pnpm exec vitest run server/netlifyProxy.test.mjs server/feedback.test.mjs server/transcribe.test.mjs && pnpm run build:pwa"
+  command = "pnpm exec vitest run server/netlifyProxy.test.mjs server/feedback.test.mjs && pnpm run build:pwa"
   publish = "dist"
 
 [functions]
@@ -29,9 +29,4 @@
 [[redirects]]
   from = "/api/feedback/*"
   to = "/.netlify/functions/feedback/:splat"
-  status = 200
-
-[[redirects]]
-  from = "/api/transcribe"
-  to = "/.netlify/functions/transcribe"
   status = 200

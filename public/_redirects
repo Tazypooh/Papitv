@@ -6,5 +6,4 @@
 /api/feedback/* /.netlify/functions/feedback/:splat 200
 /api/watch-party /.netlify/functions/watch-party 200
 /api/watch-party/* /.netlify/functions/watch-party/:splat 200
-/api/transcribe /.netlify/functions/transcribe 200
 /* /index.html 200

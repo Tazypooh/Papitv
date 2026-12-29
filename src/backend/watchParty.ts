@@ -1,7 +1,6 @@
 export interface WatchPartySubtitleState {
   enabled: boolean;
   delay: number;
-  autoDelay: boolean;
   captionId?: string;
   language?: string;
   label?: string;
