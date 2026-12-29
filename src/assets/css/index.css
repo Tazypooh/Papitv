@@ -700,18 +700,24 @@ input[type="range"].styled-slider.slider-progress::-ms-fill-lower {
 }
 
 /* The trailer is a projection from the saucer: it fades out at the edges into
-   the page background instead of sitting in a hard rectangle. */
-.trailer-stage {
+   the page background instead of sitting in a hard rectangle. The particle
+   canvas carries the same mask so the motes match the picture they form. */
+.trailer-stage,
+.trailer-particles {
   transform-origin: 50% 0%;
-  will-change: transform, opacity;
   -webkit-mask-image: radial-gradient(60% 85% at 50% 35%, #000 48%, rgba(0, 0, 0, 0) 100%);
   mask-image: radial-gradient(60% 85% at 50% 35%, #000 48%, rgba(0, 0, 0, 0) 100%);
+}
+
+.trailer-stage {
+  will-change: transform, opacity;
 }
 
 @media (min-width: 1024px) {
   /* On desktop the saucer sits above the hero: keep the sky clear so it shows,
      and let the trailer pool below it like a projection. */
-  .trailer-stage {
+  .trailer-stage,
+  .trailer-particles {
     -webkit-mask-image: radial-gradient(56% 70% at 50% 70%, #000 52%, rgba(0, 0, 0, 0) 100%);
     mask-image: radial-gradient(56% 70% at 50% 70%, #000 52%, rgba(0, 0, 0, 0) 100%);
   }
@@ -722,7 +728,7 @@ input[type="range"].styled-slider.slider-progress::-ms-fill-lower {
 }
 
 .trailer-stage[data-phase="project"] {
-  animation: trailer-project 2800ms cubic-bezier(0.22, 0.72, 0.24, 1) both;
+  animation: trailer-project 3200ms cubic-bezier(0.22, 0.72, 0.24, 1) both;
 }
 
 @keyframes trailer-suck {
@@ -744,14 +750,11 @@ input[type="range"].styled-slider.slider-progress::-ms-fill-lower {
 
 @keyframes trailer-project {
   0% {
-    transform: scale(1.02);
+    transform: scale(1.015);
     opacity: 0;
   }
-  70% {
+  64% {
     opacity: 0;
-  }
-  92% {
-    opacity: 1;
   }
   100% {
     transform: scale(1);
@@ -759,9 +762,10 @@ input[type="range"].styled-slider.slider-progress::-ms-fill-lower {
   }
 }
 
-/* Motes that carry the picture up into the beam and back down again */
+/* Motes that carry the picture up into the beam and back down again. No blend
+   mode here: combined with the mask it stops the canvas painting on WebKit. */
 .trailer-particles {
-  mix-blend-mode: screen;
+  pointer-events: none;
 }
 
 /* Beam glow that flashes while a trailer is pulled up or beamed down */

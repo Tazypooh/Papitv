@@ -35,19 +35,49 @@ interface ActiveRun {
 
 const imageCache = new Map<string, Promise<HTMLImageElement | null>>();
 
+function loadImageElement(src: string): Promise<HTMLImageElement | null> {
+  return new Promise((resolve) => {
+    const image = new Image();
+    image.decoding = "async";
+    image.onload = () => resolve(image);
+    image.onerror = () => resolve(null);
+    image.src = src;
+  });
+}
+
+async function fetchImageBlob(url: string): Promise<Blob | null> {
+  // The stills have to be readable pixel by pixel to turn them into motes, so
+  // fetch them as blobs (a plain cross-origin image taints the canvas).
+  try {
+    const response = await fetch(url, { mode: "cors", credentials: "omit" });
+    if (response.ok) return await response.blob();
+  } catch {
+    // fall through to the app's own proxy
+  }
+  try {
+    const response = await fetch(`/proxy?destination=${encodeURIComponent(url)}`, { mode: "cors" });
+    if (response.ok) return await response.blob();
+  } catch {
+    // nothing we can do
+  }
+  return null;
+}
+
 /** Loads a still for sampling, keeping it around for the next time it is shown. */
 export function loadParticleImage(url: string | undefined): Promise<HTMLImageElement | null> {
   if (!url) return Promise.resolve(null);
   const cached = imageCache.get(url);
   if (cached) return cached;
-  const promise = new Promise<HTMLImageElement | null>((resolve) => {
-    const image = new Image();
-    image.crossOrigin = "anonymous";
-    image.decoding = "async";
-    image.onload = () => resolve(image);
-    image.onerror = () => resolve(null);
-    image.src = url;
-  });
+  const promise = (async () => {
+    const blob = await fetchImageBlob(url);
+    if (!blob) return null;
+    const objectUrl = URL.createObjectURL(blob);
+    try {
+      return await loadImageElement(objectUrl);
+    } finally {
+      URL.revokeObjectURL(objectUrl);
+    }
+  })();
   imageCache.set(url, promise);
   if (imageCache.size > 32) {
     const oldest = imageCache.keys().next().value as string | undefined;
@@ -66,8 +96,8 @@ function sampleImage(
   const sh = image.naturalHeight || image.height;
   if (!sw || !sh) return [];
 
-  const cols = width < 700 ? 30 : 52;
-  const rows = Math.max(8, Math.min(46, Math.round(cols * (height / width))));
+  const cols = width < 700 ? 34 : 68;
+  const rows = Math.max(10, Math.min(52, Math.round(cols * (height / width))));
   const off = document.createElement("canvas");
   off.width = cols;
   off.height = rows;
@@ -100,25 +130,27 @@ function sampleImage(
       const g = data[i + 1];
       const b = data[i + 2];
       const a = data[i + 3];
-      if (a < 60) continue;
+      if (a < 40) continue;
       const lum = 0.3 * r + 0.6 * g + 0.15 * b;
-      if (lum < 22) continue;
-      if (Math.random() < 0.22) continue;
+      if (lum < 8) continue;
+      if (Math.random() < 0.1) continue;
 
-      const x = (col + 0.5) * cellW + (Math.random() - 0.5) * cellW;
-      const y = (row + 0.5) * cellH + (Math.random() - 0.5) * cellH;
+      // Sit close to the grid cell centre so the joined-up motes read as the
+      // picture once they settle.
+      const x = (col + 0.5) * cellW + (Math.random() - 0.5) * cellW * 0.28;
+      const y = (row + 0.5) * cellH + (Math.random() - 0.5) * cellH * 0.28;
       const dist = Math.hypot(x - originX, y - originY) / maxDist;
-      const delay = options.mode === "suck" ? 0.04 + dist * 0.36 + Math.random() * 0.06 : Math.random() * 0.14;
-      const lift = 0.95 + Math.random() * 0.4;
+      const delay = options.mode === "suck" ? 0.04 + dist * 0.36 + Math.random() * 0.06 : Math.random() * 0.1;
+      const lift = 0.98 + Math.random() * 0.3;
 
       particles.push({
         x,
         y,
-        size: Math.max(0.9, Math.min(cellW, cellH) * (0.2 + Math.random() * 0.22)),
+        size: Math.max(1, Math.min(cellW, cellH) * (0.42 + Math.random() * 0.22)),
         color: `${Math.min(255, Math.round(r * lift))},${Math.min(255, Math.round(g * lift))},${Math.min(255, Math.round(b * lift))}`,
         delay,
-        wobble: (Math.random() - 0.5) * (options.mode === "suck" ? 30 : 20),
-        brightness: 0.55 + Math.random() * 0.45,
+        wobble: (Math.random() - 0.5) * (options.mode === "suck" ? 24 : 12),
+        brightness: Math.min(1, 0.34 + (lum / 190) * 0.66),
       });
     }
   }
@@ -141,7 +173,7 @@ function fallbackParticles(width: number, height: number, options: TrailerPartic
       y,
       size: 1.2 + Math.random() * 1.8,
       color: palette[Math.floor(Math.random() * palette.length)],
-      delay: options.mode === "suck" ? 0.04 + dist * 0.36 + Math.random() * 0.06 : Math.random() * 0.16,
+      delay: options.mode === "suck" ? 0.04 + dist * 0.36 + Math.random() * 0.06 : Math.random() * 0.1,
       wobble: (Math.random() - 0.5) * 26,
       brightness: 0.5 + Math.random() * 0.5,
     });
@@ -197,9 +229,6 @@ export function createTrailerParticles(canvas: HTMLCanvasElement) {
 
     for (let i = 0; i < active.particles.length; i += 1) {
       const p = active.particles[i];
-      let local = (t - p.delay) / (1 - p.delay);
-      if (local <= 0) continue;
-      if (local > 1) local = 1;
 
       let x: number;
       let y: number;
@@ -207,6 +236,9 @@ export function createTrailerParticles(canvas: HTMLCanvasElement) {
       let alpha: number;
 
       if (active.mode === "suck") {
+        let local = (t - p.delay) / (1 - p.delay);
+        if (local <= 0) continue;
+        if (local > 1) local = 1;
         const e = Math.pow(local, 2.1);
         x = p.x + (ox - p.x) * e + Math.sin(local * Math.PI) * p.wobble;
         y = p.y + (oy - p.y) * e;
@@ -214,9 +246,10 @@ export function createTrailerParticles(canvas: HTMLCanvasElement) {
         alpha = p.brightness * Math.min(1, local * 7);
         if (local > 0.82) alpha *= Math.max(0, 1 - (local - 0.82) / 0.18);
       } else {
-        // Fly out of the beam, settle into the picture's shape, then let the
-        // real image take over as the motes fade.
-        const arrive = 0.7;
+        // Motes fly out of the beam and lock into the picture's grid. They hold
+        // there as a dotted version of the image for a moment, then melt into
+        // the real picture as it fades in underneath.
+        const arrive = 0.46;
         const raw = (t - p.delay) / Math.max(0.05, arrive - p.delay);
         const local = Math.max(0, Math.min(1, raw));
         const inv = 1 - local;
@@ -224,22 +257,17 @@ export function createTrailerParticles(canvas: HTMLCanvasElement) {
         x = ox + (p.x - ox) * e + Math.sin(local * Math.PI) * p.wobble;
         y = oy + (p.y - oy) * e;
         scale = 0.18 + e * 0.82;
-        const tail = t > 0.78 ? Math.max(0, 1 - (t - 0.78) / 0.2) : 1;
+        const fadeStart = 0.7;
+        const tail = t > fadeStart ? Math.max(0, 1 - (t - fadeStart) / (1 - fadeStart)) : 1;
         alpha = p.brightness * Math.min(1, local * 5) * tail;
       }
 
       if (alpha <= 0.012 || scale <= 0.05) continue;
       const radius = Math.max(0.5, p.size * scale);
-      ctx.fillStyle = `rgba(${p.color},${(alpha * 0.82).toFixed(3)})`;
+      ctx.fillStyle = `rgba(${p.color},${(alpha * 0.94).toFixed(3)})`;
       ctx.beginPath();
       ctx.arc(x, y, radius, 0, Math.PI * 2);
       ctx.fill();
-      if (radius > 1.4) {
-        ctx.fillStyle = `rgba(${p.color},${(alpha * 0.16).toFixed(3)})`;
-        ctx.beginPath();
-        ctx.arc(x, y, radius * 2.1, 0, Math.PI * 2);
-        ctx.fill();
-      }
     }
 
     if (t >= 1) {

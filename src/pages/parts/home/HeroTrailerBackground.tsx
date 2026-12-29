@@ -22,7 +22,7 @@ const VIDEO_SHOW_DELAY_MS = 700;
 // trailer's picture.
 const SUCK_MS = 2200;
 const GAP_MS = 250;
-const PROJECT_MS = 2800;
+const PROJECT_MS = 3200;
 // Where the saucer's beam sits, as a fraction of the hero.
 const BEAM_X = 0.5;
 const BEAM_Y = 0.045;
@@ -130,6 +130,7 @@ export function HeroTrailerBackground() {
   const phaseTimerRef = useRef<number | null>(null);
   const currentBackdropRef = useRef<string | undefined>(undefined);
   const particleSystemRef = useRef<ReturnType<typeof createTrailerParticles> | null>(null);
+  const runIdRef = useRef(0);
 
   // Tells the saucer's beam (in the navigation lightbar) to flare while a
   // trailer is pulled up or beamed back down.
@@ -179,27 +180,40 @@ export function HeroTrailerBackground() {
     const reducedMotion =
       typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const nextImage = loadParticleImage(next.backdrop);
+    runIdRef.current += 1;
+    const runId = runIdRef.current;
 
     const projectNext = () => {
-      if (!mountedRef.current) return;
+      if (!mountedRef.current || runId !== runIdRef.current) return;
       currentBackdropRef.current = next.backdrop;
       setTrailer(next);
-      setPhase("project");
-      const startedAt = performance.now();
-      void nextImage.then((image) => {
-        if (!mountedRef.current || reducedMotion) return;
-        particleSystemRef.current?.play({
-          mode: "project",
-          duration: Math.max(500, PROJECT_MS - (performance.now() - startedAt)),
-          image,
-          originX: BEAM_X,
-          originY: BEAM_Y,
-        });
-      });
-      phaseTimerRef.current = window.setTimeout(() => {
-        phaseTimerRef.current = null;
-        if (mountedRef.current) setPhase("idle");
-      }, PROJECT_MS);
+
+      let started = false;
+      const begin = (image: HTMLImageElement | null) => {
+        if (started || !mountedRef.current || runId !== runIdRef.current) return;
+        started = true;
+        window.clearTimeout(waitTimer);
+        setPhase("project");
+        if (!reducedMotion) {
+          particleSystemRef.current?.play({
+            mode: "project",
+            duration: PROJECT_MS,
+            image,
+            originX: BEAM_X,
+            originY: BEAM_Y,
+          });
+        }
+        if (phaseTimerRef.current) window.clearTimeout(phaseTimerRef.current);
+        phaseTimerRef.current = window.setTimeout(() => {
+          phaseTimerRef.current = null;
+          if (mountedRef.current) setPhase("idle");
+        }, PROJECT_MS);
+      };
+
+      // Give the still a moment to arrive so the motes start with the beam,
+      // then fall back to the generic sparkle if it is slow.
+      const waitTimer = window.setTimeout(() => begin(null), 450);
+      void nextImage.then((image) => begin(image));
     };
 
     if (!shownRef.current) {
@@ -367,7 +381,7 @@ export function HeroTrailerBackground() {
     let cancelled = false;
     let showTimer: number | null = null;
     let rotateTimer: number | null = null;
-    let errorTimer: number | null = null;
+    let wasPlaying = false;
     const nudgeTimers: number[] = [];
 
     const rotate = () => {
@@ -450,21 +464,22 @@ export function HeroTrailerBackground() {
             onStateChange: (event) => {
               if (cancelled) return;
               if (event.data === 1) {
+                wasPlaying = true;
                 if (showTimer) window.clearTimeout(showTimer);
                 showTimer = window.setTimeout(() => {
                   if (!cancelled) setPlaying(true);
                 }, VIDEO_SHOW_DELAY_MS);
               } else if (event.data === 2) {
                 setPlaying(false);
-              } else if (event.data === 0) {
+              } else if (event.data === 0 && wasPlaying) {
                 rotate();
               }
             },
             onError: () => {
+              // Leave the backdrop up until the normal rotation: rotating now
+              // would cut the beam transition short when embeds are blocked.
               if (cancelled) return;
               setPlaying(false);
-              if (errorTimer) window.clearTimeout(errorTimer);
-              errorTimer = window.setTimeout(rotate, 1200);
             },
           },
         });
@@ -479,7 +494,6 @@ export function HeroTrailerBackground() {
       cancelled = true;
       if (showTimer) window.clearTimeout(showTimer);
       if (rotateTimer) window.clearTimeout(rotateTimer);
-      if (errorTimer) window.clearTimeout(errorTimer);
       nudgeTimers.forEach((timer) => window.clearTimeout(timer));
       const player = playerRef.current;
       playerRef.current = null;
