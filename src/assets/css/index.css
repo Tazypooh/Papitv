@@ -558,54 +558,54 @@ input[type="range"].styled-slider.slider-progress::-ms-fill-lower {
 }
 
 
-/* Random dice button: rolls across the button while the next pick loads */
+/* Random dice button: the die bounces across the button while the next pick loads */
 .dice-rolling {
-  animation: dice-roll 1.15s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+  animation: dice-roll 0.95s cubic-bezier(0.45, 0, 0.55, 1) infinite;
   will-change: transform;
 }
 
 @keyframes dice-roll {
   0% {
-    transform: translateX(-4.5px) translateY(0) rotate(-90deg) scale(1);
+    transform: translateX(-4.5px) translateY(0);
   }
   9% {
-    transform: translateX(-2px) translateY(-4px) rotate(-25deg) scale(1.06);
+    transform: translateX(-2px) translateY(-4px);
   }
   18% {
-    transform: translateX(1.5px) translateY(0) rotate(50deg) scale(1);
+    transform: translateX(1.5px) translateY(0);
   }
   27% {
-    transform: translateX(4px) translateY(-3.5px) rotate(125deg) scale(1.06);
+    transform: translateX(4px) translateY(-3.5px);
   }
   36% {
-    transform: translateX(4.5px) translateY(0) rotate(195deg) scale(1);
+    transform: translateX(4.5px) translateY(0);
   }
   45% {
-    transform: translateX(2.5px) translateY(-4px) rotate(255deg) scale(1.06);
+    transform: translateX(2.5px) translateY(-4px);
   }
   54% {
-    transform: translateX(-1px) translateY(0) rotate(185deg) scale(1);
+    transform: translateX(-1px) translateY(0);
   }
   63% {
-    transform: translateX(-4px) translateY(-3.5px) rotate(105deg) scale(1.05);
+    transform: translateX(-4px) translateY(-3.5px);
   }
   72% {
-    transform: translateX(-4.5px) translateY(0) rotate(20deg) scale(1);
+    transform: translateX(-4.5px) translateY(0);
   }
   81% {
-    transform: translateX(-2.5px) translateY(-4px) rotate(-50deg) scale(1.06);
+    transform: translateX(-2.5px) translateY(-4px);
   }
   90% {
-    transform: translateX(-4.2px) translateY(0) rotate(-100deg) scale(1);
+    transform: translateX(-4.2px) translateY(0);
   }
   100% {
-    transform: translateX(-4.5px) translateY(0) rotate(-90deg) scale(1);
+    transform: translateX(-4.5px) translateY(0);
   }
 }
 
 /* Ground shadow that shrinks while the die is in the air */
 .dice-shadow-rolling {
-  animation: dice-shadow-roll 1.15s ease-in-out infinite;
+  animation: dice-shadow-roll 0.95s ease-in-out infinite;
 }
 
 @keyframes dice-shadow-roll {
