@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import classNames from "classnames";
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate } from "react-router-dom";
@@ -12,6 +12,7 @@ import { Lightbar } from "@/components/utils/Lightbar";
 import { useAuth } from "@/hooks/auth/useAuth";
 import { BlurEllipsis } from "@/pages/layouts/SubPageLayout";
 import { useBannerSize } from "@/stores/banner";
+import { MediaItem } from "@/utils/mediaTypes";
 
 import { BrandPill } from "./BrandPill";
 
@@ -21,43 +22,106 @@ export interface NavigationProps {
   doBackground?: boolean;
 }
 
+// Pip positions for each die face (1-6), laid out inside the die body.
+const DIE_PIPS: Record<number, Array<[number, number]>> = {
+  1: [[12, 12]],
+  2: [
+    [7.4, 7.4],
+    [16.6, 16.6],
+  ],
+  3: [
+    [7.4, 7.4],
+    [12, 12],
+    [16.6, 16.6],
+  ],
+  4: [
+    [7.4, 7.4],
+    [16.6, 7.4],
+    [7.4, 16.6],
+    [16.6, 16.6],
+  ],
+  5: [
+    [7.4, 7.4],
+    [16.6, 7.4],
+    [12, 12],
+    [7.4, 16.6],
+    [16.6, 16.6],
+  ],
+  6: [
+    [8.2, 7.2],
+    [15.8, 7.2],
+    [8.2, 12],
+    [15.8, 12],
+    [8.2, 16.8],
+    [15.8, 16.8],
+  ],
+};
+
 /** A tilted white die with pink pips, matching the site's accent colour. */
-function DiceIcon(props: { className?: string }) {
+function DiceIcon(props: { face: number; className?: string }) {
+  const pips = DIE_PIPS[props.face] ?? DIE_PIPS[5];
   return (
     <svg viewBox="0 0 24 24" className={props.className} aria-hidden="true">
       <rect x="3.6" y="4.4" width="17" height="17" rx="4.6" transform="rotate(-8 12 12)" fill="currentColor" opacity="0.35" />
       <rect x="3" y="3" width="17" height="17" rx="4.6" transform="rotate(-8 12 12)" fill="#ffffff" />
       <g fill="#ec4899" transform="rotate(-8 12 12)">
-        <circle cx="7.2" cy="7.2" r="1.35" />
-        <circle cx="16.8" cy="7.2" r="1.35" />
-        <circle cx="12" cy="12" r="1.35" />
-        <circle cx="7.2" cy="16.8" r="1.35" />
-        <circle cx="16.8" cy="16.8" r="1.35" />
+        {pips.map(([cx, cy]) => (
+          <circle key={`${cx}:${cy}`} cx={cx} cy={cy} r="1.35" />
+        ))}
       </g>
     </svg>
   );
 }
+
+const ROLL_FLICKER_MS = 85;
+const ROLL_MIN_MS = 700;
+const ROLL_SETTLE_MS = 240;
 
 export function Navigation(props: NavigationProps) {
   const bannerHeight = useBannerSize();
   const { loggedIn } = useAuth();
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const [picking, setPicking] = useState(false);
+  const [rolling, setRolling] = useState(false);
+  const [face, setFace] = useState(5);
+  const rollTimer = useRef<number | undefined>(undefined);
 
-  // The dice button: look up a random movie or show and open its page.
+  useEffect(() => {
+    return () => {
+      if (rollTimer.current !== undefined) window.clearInterval(rollTimer.current);
+    };
+  }, []);
+
+  // The dice button: tumble through random faces while a random movie or show
+  // is picked, land on a number, then open it.
   const pickRandom = useCallback(async () => {
-    if (picking) return;
-    setPicking(true);
+    if (rolling) return;
+    setRolling(true);
+    const flicker = () => setFace(1 + Math.floor(Math.random() * 6));
+    flicker();
+    rollTimer.current = window.setInterval(flicker, ROLL_FLICKER_MS);
+    const startedAt = Date.now();
+
+    let media: MediaItem | null = null;
     try {
-      const media = await loadRandomTitle();
-      if (media) navigate(`/title/${encodeURIComponent(mediaItemToId(media))}`);
+      media = await loadRandomTitle();
     } catch {
-      // Stay where the viewer is when the lookup fails.
-    } finally {
-      setPicking(false);
+      media = null;
     }
-  }, [navigate, picking]);
+    const elapsed = Date.now() - startedAt;
+    if (elapsed < ROLL_MIN_MS) {
+      await new Promise((resolve) => setTimeout(resolve, ROLL_MIN_MS - elapsed));
+    }
+    if (rollTimer.current !== undefined) {
+      window.clearInterval(rollTimer.current);
+      rollTimer.current = undefined;
+    }
+    setFace(1 + Math.floor(Math.random() * 6));
+    setRolling(false);
+    if (!media) return;
+    await new Promise((resolve) => setTimeout(resolve, ROLL_SETTLE_MS));
+    navigate(`/title/${encodeURIComponent(mediaItemToId(media))}`);
+  }, [navigate, rolling]);
 
   return (
     <>
@@ -118,16 +182,17 @@ export function Navigation(props: NavigationProps) {
               <button
                 type="button"
                 onClick={() => void pickRandom()}
-                disabled={picking}
+                disabled={rolling}
                 title={t("navigation.menu.random")}
                 aria-label={t("navigation.menu.random")}
                 className="group tabbable relative flex h-9 w-9 items-center justify-center rounded-full bg-buttons-purple text-white shadow-[0_4px_14px_rgba(236,72,153,0.35)] ring-1 ring-white/20 transition-transform duration-150 hover:scale-110 active:scale-95 disabled:opacity-70">
-                <DiceIcon
+                <span
                   className={classNames(
-                    "h-6 w-6 drop-shadow-[0_1px_1px_rgba(0,0,0,0.3)] transition-transform duration-300",
-                    picking ? "animate-spin" : "group-hover:-rotate-12",
-                  )}
-                />
+                    "flex h-6 w-6 items-center justify-center drop-shadow-[0_1px_1px_rgba(0,0,0,0.3)]",
+                    rolling ? "dice-rolling" : "transition-transform duration-300 group-hover:-rotate-12",
+                  )}>
+                  <DiceIcon face={face} className="h-6 w-6" />
+                </span>
               </button>
               <Link
                 to="/feedback"
