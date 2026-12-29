@@ -5,21 +5,20 @@ import { Link } from "react-router-dom";
 
 import { mediaItemToId } from "@/backend/metadata/tmdb";
 import { loadTrendingTrailer, TrendingTrailer } from "@/backend/metadata/trailers";
-import { Icon, Icons } from "@/components/Icon";
 
 // Roku City-style skyline under the hero. The city lights up with stars, a
 // moon and rows of buildings, and the big billboard cycles through trending
 // trailers on its own: the title's still until its muted trailer starts, then
-// the video, with a caption under the screen linking to the title.
+// the video, with the title on a glowing marquee under the screen.
 
-const START_DELAY_MS = 900;
-const ROTATE_MS = 30000;
-const PREFETCH_LEAD_MS = 6000;
-const NEXT_RETRY_MS = 8000;
-const VIDEO_SHOW_DELAY_MS = 350;
-const PLAYER_START_DELAY_MS = 120;
-const FADE_OUT_MS = 260;
-const FADE_IN_DELAY_MS = 40;
+const START_DELAY_MS = 700;
+const ROTATE_MS = 18000;
+const PREFETCH_LEAD_MS = 4000;
+const NEXT_RETRY_MS = 6000;
+const VIDEO_SHOW_DELAY_MS = 250;
+const PLAYER_START_DELAY_MS = 100;
+const FADE_OUT_MS = 180;
+const FADE_IN_DELAY_MS = 30;
 const SEEN_LIMIT = 16;
 const YOUTUBE_API_URL = "https://www.youtube.com/iframe_api";
 
@@ -246,10 +245,20 @@ export function HeroCityBillboard() {
   const retryRef = useRef<number | null>(null);
   const hasTrailerRef = useRef(false);
   const fadeInTimerRef = useRef<number | null>(null);
+  const preloadRef = useRef<HTMLImageElement | null>(null);
 
   const [trailer, setTrailer] = useState<TrendingTrailer | null>(null);
   const [playing, setPlaying] = useState(false);
   const [screenVisible, setScreenVisible] = useState(false);
+
+  const preloadBackdrop = useCallback((url?: string) => {
+    if (!url) return;
+    const img = new Image();
+    img.decoding = "async";
+    img.src = url;
+    preloadRef.current = img;
+    if (typeof img.decode === "function") void img.decode().catch(() => undefined);
+  }, []);
 
   const fetchNext = useCallback((): Promise<TrendingTrailer | null> => {
     if (fetchingRef.current) return fetchingRef.current;
@@ -273,11 +282,14 @@ export function HeroCityBillboard() {
       const next = await fetchNext();
       if (!mountedRef.current || !next) return;
       const key = `${next.media.type}:${next.media.id}`;
-      if (!pendingRef.current && shownKeyRef.current !== key) pendingRef.current = next;
+      if (!pendingRef.current && shownKeyRef.current !== key) {
+        pendingRef.current = next;
+        preloadBackdrop(next.backdrop);
+      }
     } catch {
       // the rotation will try again
     }
-  }, [fetchNext]);
+  }, [fetchNext, preloadBackdrop]);
 
   const advance = useCallback(async (): Promise<void> => {
     if (!mountedRef.current || switchingRef.current) return;
@@ -295,6 +307,7 @@ export function HeroCityBillboard() {
         }, NEXT_RETRY_MS);
         return;
       }
+      preloadBackdrop(next.backdrop);
       if (hasTrailerRef.current) {
         setScreenVisible(false);
         await new Promise((resolve) => window.setTimeout(resolve, FADE_OUT_MS));
@@ -314,7 +327,7 @@ export function HeroCityBillboard() {
     } finally {
       switchingRef.current = false;
     }
-  }, [fetchNext]);
+  }, [fetchNext, preloadBackdrop]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -526,40 +539,38 @@ export function HeroCityBillboard() {
       <Skyline buildings={FAR_BUILDINGS} base={200} fill="#2a1a45" windowOpacity={0.55} className="absolute inset-x-0 bottom-0 h-[62%] w-full" />
 
       <div className="absolute inset-x-0 top-3 flex flex-col items-center px-4 sm:top-5">
-        <div className="relative z-[4] w-[min(72vw,320px)] rounded-[20px] border-2 border-[#4b357a] bg-[#0e0a1c] p-1.5 shadow-[0_0_60px_rgba(236,72,153,0.3)] sm:w-[452px]">
-          <div className="billboard-screen relative aspect-video w-full overflow-hidden rounded-[14px] bg-black">
-            {trailer ? (
-              <div
-                key={trailer.youtubeKey}
-                className="billboard-switch absolute inset-0 transition-opacity duration-300 ease-out"
-                style={{ opacity: screenVisible ? 1 : 0 }}>
-                {trailer.backdrop ? (
-                  <div className="absolute inset-0 bg-cover bg-center" style={{ backgroundImage: `url(${trailer.backdrop})` }} />
-                ) : null}
-                <div
-                  ref={hostRef}
-                  className="billboard-player-host absolute inset-0 transition-opacity duration-500"
-                  style={{ opacity: playing ? 1 : 0 }}
-                />
-              </div>
-            ) : null}
-            {trailer ? <span key={`${trailer.youtubeKey}-sweep`} className="billboard-sweep" aria-hidden="true" /> : null}
-          </div>
-        </div>
-        <div className="relative z-[1] h-16 w-5 bg-gradient-to-b from-[#33235a] to-[#160f2b] sm:h-20" aria-hidden="true" />
         {trailer ? (
-          <div
-            className="relative z-[4] mt-2 flex max-w-full justify-center transition-opacity duration-300 ease-out"
+          <Link
+            key={trailer.youtubeKey}
+            to={`/title/${encodeURIComponent(mediaItemToId(trailer.media))}`}
+            className="billboard-link tabbable pointer-events-auto relative z-[4] block w-[min(72vw,320px)] transition-opacity duration-200 ease-out sm:w-[452px]"
             style={{ opacity: screenVisible ? 1 : 0, pointerEvents: screenVisible ? undefined : "none" }}>
-            <Link
-              key={trailer.youtubeKey}
-              to={`/title/${encodeURIComponent(mediaItemToId(trailer.media))}`}
-              className="billboard-caption tabbable pointer-events-auto inline-flex max-w-full items-center gap-2 rounded-full border border-white/20 bg-black/70 px-3 py-1.5 text-xs font-semibold text-white shadow-lg shadow-black/40 backdrop-blur-md transition-colors hover:bg-black/85">
-              <Icon icon={Icons.PLAY} className="text-[0.6rem] text-buttons-purple" />
-              <span className="truncate">{t("home.hero.trendingNow", { title: trailer.title })}</span>
-            </Link>
+            <div className="rounded-[20px] border-2 border-[#4b357a] bg-[#0e0a1c] p-1.5 shadow-[0_0_60px_rgba(236,72,153,0.3)]">
+              <div className="billboard-screen relative aspect-video w-full overflow-hidden rounded-[14px] bg-black">
+                <div key={trailer.youtubeKey} className="billboard-switch absolute inset-0">
+                  {trailer.backdrop ? (
+                    <div className="absolute inset-0 bg-cover bg-center" style={{ backgroundImage: `url(${trailer.backdrop})` }} />
+                  ) : null}
+                  <div
+                    ref={hostRef}
+                    className="billboard-player-host absolute inset-0 transition-opacity duration-300"
+                    style={{ opacity: playing ? 1 : 0 }}
+                  />
+                </div>
+                <span key={`${trailer.youtubeKey}-sweep`} className="billboard-sweep" aria-hidden="true" />
+              </div>
+              <div className="billboard-marquee mt-1.5 rounded-[12px] px-3 py-2">
+                <div className="billboard-marquee-eyebrow">{t("home.hero.trendingLabel", { defaultValue: "Trending now" })}</div>
+                <div className="billboard-title">{trailer.title}</div>
+              </div>
+            </div>
+          </Link>
+        ) : (
+          <div className="relative z-[4] w-[min(72vw,320px)] rounded-[20px] border-2 border-[#4b357a] bg-[#0e0a1c] p-1.5 shadow-[0_0_60px_rgba(236,72,153,0.3)] sm:w-[452px]">
+            <div className="billboard-screen relative aspect-video w-full overflow-hidden rounded-[14px] bg-black" />
           </div>
-        ) : null}
+        )}
+        <div className="relative z-[1] h-10 w-5 bg-gradient-to-b from-[#33235a] to-[#160f2b] sm:h-12" aria-hidden="true" />
       </div>
 
       <Skyline
