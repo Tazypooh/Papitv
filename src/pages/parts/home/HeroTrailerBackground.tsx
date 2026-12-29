@@ -117,7 +117,7 @@ export function HeroTrailerBackground() {
 
   const [trailer, setTrailer] = useState<TrendingTrailer | null>(null);
   const [playing, setPlaying] = useState(false);
-  const [phase, setPhase] = useState<"idle" | "suck" | "project">("idle");
+  const [phase, setPhase] = useState<"idle" | "wait" | "suck" | "project">("idle");
 
   const mountedRef = useRef(true);
   const visibleRef = useRef(true);
@@ -137,8 +137,8 @@ export function HeroTrailerBackground() {
   // trailer is pulled up or beamed back down.
   useEffect(() => {
     const root = document.documentElement;
-    if (phase === "idle") root.removeAttribute("data-trailer-phase");
-    else root.setAttribute("data-trailer-phase", phase);
+    if (phase === "suck" || phase === "project") root.setAttribute("data-trailer-phase", phase);
+    else root.removeAttribute("data-trailer-phase");
     return () => root.removeAttribute("data-trailer-phase");
   }, [phase]);
 
@@ -187,6 +187,9 @@ export function HeroTrailerBackground() {
     const projectNext = () => {
       if (!mountedRef.current || runId !== runIdRef.current) return;
       currentBackdropRef.current = next.backdrop;
+      // Hide the stage straight away so the new still can never peek out
+      // before its motes have been spat out and assembled.
+      setPhase("wait");
       setTrailer(next);
 
       let started = false;
@@ -543,7 +546,7 @@ export function HeroTrailerBackground() {
         </div>
         <div className="absolute inset-0 bg-gradient-to-t from-background-main via-background-main/30 to-background-main/20" />
         <div className="trailer-vignette absolute inset-0" />
-        <div className={`trailer-flash absolute inset-0 ${phase === "idle" ? "" : "trailer-flash-active"}`} />
+        <div className={`trailer-flash absolute inset-0 ${phase === "suck" || phase === "project" ? "trailer-flash-active" : ""}`} />
         <canvas ref={particlesCanvasRef} className="trailer-particles absolute inset-0 h-full w-full" />
         <div className="absolute inset-x-0 bottom-0 h-40 bg-gradient-to-t from-background-main to-transparent" />
       </div>
@@ -553,7 +556,7 @@ export function HeroTrailerBackground() {
           // and stays for the whole rest of the cycle so it can be read.
           style={{ transitionDelay: phase === "project" ? `${Math.round(PROJECT_MS * 0.6)}ms` : "0ms" }}
           className={`pointer-events-none absolute inset-x-0 top-[84px] z-10 flex justify-center px-4 transition-opacity duration-700 sm:top-[88px] ${
-            phase === "suck" ? "opacity-0" : "opacity-100"
+            phase === "suck" || phase === "wait" ? "opacity-0" : "opacity-100"
           }`}>
           <Link
             key={trailer.youtubeKey}
