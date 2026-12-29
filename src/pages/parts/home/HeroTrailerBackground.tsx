@@ -29,6 +29,8 @@ interface YouTubePlayer {
   mute: () => void;
   playVideo: () => void;
   pauseVideo: () => void;
+  getPlayerState?: () => number;
+  getIframe?: () => HTMLIFrameElement;
 }
 
 interface YouTubePlayerOptions {
@@ -282,6 +284,7 @@ export function HeroTrailerBackground() {
     let showTimer: number | null = null;
     let rotateTimer: number | null = null;
     let errorTimer: number | null = null;
+    const nudgeTimers: number[] = [];
 
     const rotate = () => {
       if (!cancelled) void loadNext();
@@ -324,8 +327,32 @@ export function HeroTrailerBackground() {
           playerVars,
           events: {
             onReady: (event) => {
-              event.target.mute();
-              if (visibleRef.current && !document.hidden) event.target.playVideo();
+              const ready = event.target;
+              ready.mute();
+              // Make sure the iframe carries the autoplay permission (needed by
+              // Safari for a muted video inside an iframe to start on its own).
+              try {
+                const iframe = typeof ready.getIframe === "function" ? ready.getIframe() : null;
+                if (iframe) iframe.setAttribute("allow", "autoplay; encrypted-media; picture-in-picture");
+              } catch {
+                // keep going without it
+              }
+              if (visibleRef.current && !document.hidden) ready.playVideo();
+              // YouTube sometimes drops the first play call while its player is
+              // still settling. Nudge it a few times if it has not started.
+              [700, 1600, 3200].forEach((delay) => {
+                nudgeTimers.push(
+                  window.setTimeout(() => {
+                    if (cancelled || !visibleRef.current || document.hidden) return;
+                    const current = playerRef.current;
+                    if (!current || typeof current.getPlayerState !== "function") return;
+                    const state = current.getPlayerState();
+                    if (state === 1 || state === 3) return; // playing or buffering
+                    current.mute();
+                    current.playVideo();
+                  }, delay),
+                );
+              });
             },
             onStateChange: (event) => {
               if (cancelled) return;
@@ -360,6 +387,7 @@ export function HeroTrailerBackground() {
       if (showTimer) window.clearTimeout(showTimer);
       if (rotateTimer) window.clearTimeout(rotateTimer);
       if (errorTimer) window.clearTimeout(errorTimer);
+      nudgeTimers.forEach((timer) => window.clearTimeout(timer));
       const player = playerRef.current;
       playerRef.current = null;
       if (player) {
