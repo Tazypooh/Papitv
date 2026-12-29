@@ -17,6 +17,8 @@ const ROTATE_MS = 30000;
 const NEXT_RETRY_MS = 20000;
 const VIDEO_SHOW_DELAY_MS = 600;
 const PLAYER_START_DELAY_MS = 500;
+const FADE_OUT_MS = 450;
+const FADE_IN_DELAY_MS = 60;
 const SEEN_LIMIT = 16;
 const YOUTUBE_API_URL = "https://www.youtube.com/iframe_api";
 
@@ -238,9 +240,11 @@ export function HeroCityBillboard() {
   const seenRef = useRef<Set<string>>(new Set());
   const loadingRef = useRef(false);
   const retryRef = useRef<number | null>(null);
+  const hasTrailerRef = useRef(false);
 
   const [trailer, setTrailer] = useState<TrendingTrailer | null>(null);
   const [playing, setPlaying] = useState(false);
+  const [screenVisible, setScreenVisible] = useState(false);
 
   const loadNext = useCallback(async (): Promise<void> => {
     if (!mountedRef.current || loadingRef.current) return;
@@ -257,9 +261,18 @@ export function HeroCityBillboard() {
         }, NEXT_RETRY_MS);
         return;
       }
+      if (hasTrailerRef.current) {
+        setScreenVisible(false);
+        await new Promise((resolve) => window.setTimeout(resolve, FADE_OUT_MS));
+        if (!mountedRef.current) return;
+      }
+      hasTrailerRef.current = true;
       seenRef.current.add(`${next.media.type}:${next.media.id}`);
       setPlaying(false);
       setTrailer(next);
+      window.setTimeout(() => {
+        if (mountedRef.current) setScreenVisible(true);
+      }, FADE_IN_DELAY_MS);
     } finally {
       loadingRef.current = false;
     }
@@ -464,7 +477,10 @@ export function HeroCityBillboard() {
         <div className="relative z-[4] w-[min(72vw,320px)] rounded-[20px] border-2 border-[#4b357a] bg-[#0e0a1c] p-1.5 shadow-[0_0_60px_rgba(236,72,153,0.3)] sm:w-[452px]">
           <div className="billboard-screen relative aspect-video w-full overflow-hidden rounded-[14px] bg-black">
             {trailer ? (
-              <div key={trailer.youtubeKey} className="billboard-switch absolute inset-0">
+              <div
+                key={trailer.youtubeKey}
+                className="billboard-switch absolute inset-0 transition-opacity duration-500 ease-out"
+                style={{ opacity: screenVisible ? 1 : 0 }}>
                 {trailer.backdrop ? (
                   <div className="absolute inset-0 bg-cover bg-center" style={{ backgroundImage: `url(${trailer.backdrop})` }} />
                 ) : null}
@@ -479,7 +495,9 @@ export function HeroCityBillboard() {
         </div>
         <div className="relative z-[1] h-16 w-5 bg-gradient-to-b from-[#33235a] to-[#160f2b] sm:h-20" aria-hidden="true" />
         {trailer ? (
-          <div className="relative z-[4] mt-2 flex max-w-full justify-center">
+          <div
+            className="relative z-[4] mt-2 flex max-w-full justify-center transition-opacity duration-500 ease-out"
+            style={{ opacity: screenVisible ? 1 : 0, pointerEvents: screenVisible ? undefined : "none" }}>
             <Link
               key={trailer.youtubeKey}
               to={`/title/${encodeURIComponent(mediaItemToId(trailer.media))}`}
