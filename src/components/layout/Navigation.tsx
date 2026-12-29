@@ -187,9 +187,16 @@ export function Navigation(props: NavigationProps) {
                 aria-label={t("navigation.menu.random")}
                 className="group tabbable relative flex h-9 w-9 items-center justify-center rounded-full bg-buttons-purple text-white shadow-[0_4px_14px_rgba(236,72,153,0.35)] ring-1 ring-white/20 transition-transform duration-150 hover:scale-110 active:scale-95 disabled:opacity-70">
                 <span
+                  aria-hidden="true"
                   className={classNames(
-                    "flex h-6 w-6 items-center justify-center drop-shadow-[0_1px_1px_rgba(0,0,0,0.3)]",
-                    rolling ? "dice-rolling" : "transition-transform duration-300 group-hover:-rotate-12",
+                    "pointer-events-none absolute bottom-[4px] left-1/2 h-[3px] w-[18px] -translate-x-1/2 rounded-full bg-black/45 blur-[1.5px]",
+                    rolling ? "dice-shadow-rolling" : "opacity-40",
+                  )}
+                />
+                <span
+                  className={classNames(
+                    "flex h-6 w-6 items-center justify-center drop-shadow-[0_1px_1px_rgba(0,0,0,0.3)] transition-transform duration-300 group-hover:-rotate-12",
+                    rolling ? "dice-rolling" : "",
                   )}>
                   <DiceIcon face={face} className="h-6 w-6" />
                 </span>
