@@ -14,11 +14,12 @@ import { Icon, Icons } from "@/components/Icon";
 
 const START_DELAY_MS = 900;
 const ROTATE_MS = 30000;
-const NEXT_RETRY_MS = 20000;
-const VIDEO_SHOW_DELAY_MS = 600;
-const PLAYER_START_DELAY_MS = 500;
-const FADE_OUT_MS = 450;
-const FADE_IN_DELAY_MS = 60;
+const PREFETCH_LEAD_MS = 6000;
+const NEXT_RETRY_MS = 8000;
+const VIDEO_SHOW_DELAY_MS = 350;
+const PLAYER_START_DELAY_MS = 120;
+const FADE_OUT_MS = 260;
+const FADE_IN_DELAY_MS = 40;
 const SEEN_LIMIT = 16;
 const YOUTUBE_API_URL = "https://www.youtube.com/iframe_api";
 
@@ -238,26 +239,59 @@ export function HeroCityBillboard() {
   const mountedRef = useRef(true);
   const visibleRef = useRef(true);
   const seenRef = useRef<Set<string>>(new Set());
-  const loadingRef = useRef(false);
+  const pendingRef = useRef<TrendingTrailer | null>(null);
+  const fetchingRef = useRef<Promise<TrendingTrailer | null> | null>(null);
+  const shownKeyRef = useRef("");
+  const switchingRef = useRef(false);
   const retryRef = useRef<number | null>(null);
   const hasTrailerRef = useRef(false);
+  const fadeInTimerRef = useRef<number | null>(null);
 
   const [trailer, setTrailer] = useState<TrendingTrailer | null>(null);
   const [playing, setPlaying] = useState(false);
   const [screenVisible, setScreenVisible] = useState(false);
 
-  const loadNext = useCallback(async (): Promise<void> => {
-    if (!mountedRef.current || loadingRef.current) return;
-    loadingRef.current = true;
-    try {
+  const fetchNext = useCallback((): Promise<TrendingTrailer | null> => {
+    if (fetchingRef.current) return fetchingRef.current;
+    const run = (async () => {
       if (seenRef.current.size >= SEEN_LIMIT) seenRef.current.clear();
       const next = await loadTrendingTrailer(seenRef.current);
+      if (next) seenRef.current.add(`${next.media.type}:${next.media.id}`);
+      return next;
+    })().finally(() => {
+      fetchingRef.current = null;
+    });
+    fetchingRef.current = run;
+    return run;
+  }, []);
+
+  // Grab the following trailer a few seconds early so the swap itself is
+  // just the on-screen transition, with no waiting on the network.
+  const prefetchNext = useCallback(async (): Promise<void> => {
+    if (!mountedRef.current || pendingRef.current || switchingRef.current) return;
+    try {
+      const next = await fetchNext();
+      if (!mountedRef.current || !next) return;
+      const key = `${next.media.type}:${next.media.id}`;
+      if (!pendingRef.current && shownKeyRef.current !== key) pendingRef.current = next;
+    } catch {
+      // the rotation will try again
+    }
+  }, [fetchNext]);
+
+  const advance = useCallback(async (): Promise<void> => {
+    if (!mountedRef.current || switchingRef.current) return;
+    switchingRef.current = true;
+    try {
+      let next = pendingRef.current;
+      pendingRef.current = null;
+      if (!next) next = await fetchNext();
       if (!mountedRef.current) return;
       if (!next) {
         if (retryRef.current) window.clearTimeout(retryRef.current);
         retryRef.current = window.setTimeout(() => {
           retryRef.current = null;
-          void loadNext();
+          void advance();
         }, NEXT_RETRY_MS);
         return;
       }
@@ -267,29 +301,41 @@ export function HeroCityBillboard() {
         if (!mountedRef.current) return;
       }
       hasTrailerRef.current = true;
-      seenRef.current.add(`${next.media.type}:${next.media.id}`);
+      shownKeyRef.current = `${next.media.type}:${next.media.id}`;
       setPlaying(false);
       setTrailer(next);
-      window.setTimeout(() => {
+      if (fadeInTimerRef.current) window.clearTimeout(fadeInTimerRef.current);
+      fadeInTimerRef.current = window.setTimeout(() => {
+        fadeInTimerRef.current = null;
         if (mountedRef.current) setScreenVisible(true);
       }, FADE_IN_DELAY_MS);
+    } catch {
+      // offline: try again on the next rotation
     } finally {
-      loadingRef.current = false;
+      switchingRef.current = false;
     }
-  }, []);
+  }, [fetchNext]);
 
   useEffect(() => {
     mountedRef.current = true;
-    const startTimer = window.setTimeout(() => void loadNext(), START_DELAY_MS);
+    const warmTimer = videoAllowed()
+      ? window.setTimeout(() => void loadYouTubeApi().catch(() => undefined), 1200)
+      : null;
+    const startTimer = window.setTimeout(() => void advance(), START_DELAY_MS);
     return () => {
       mountedRef.current = false;
       window.clearTimeout(startTimer);
+      if (warmTimer) window.clearTimeout(warmTimer);
       if (retryRef.current) {
         window.clearTimeout(retryRef.current);
         retryRef.current = null;
       }
+      if (fadeInTimerRef.current) {
+        window.clearTimeout(fadeInTimerRef.current);
+        fadeInTimerRef.current = null;
+      }
     };
-  }, [loadNext]);
+  }, [advance]);
 
   // Pause the billboard video while the city is scrolled away or the app is
   // in the background; any tap or key press lets a blocked autoplay start.
@@ -339,10 +385,15 @@ export function HeroCityBillboard() {
     let cancelled = false;
     let showTimer: number | null = null;
     let rotateTimer: number | null = null;
+    let prefetchTimer: number | null = null;
     const nudgeTimers: number[] = [];
 
+    prefetchTimer = window.setTimeout(() => {
+      if (!cancelled) void prefetchNext();
+    }, ROTATE_MS - PREFETCH_LEAD_MS);
+
     rotateTimer = window.setTimeout(() => {
-      if (!cancelled) void loadNext();
+      if (!cancelled) void advance();
     }, ROTATE_MS);
 
     const startPlayer = async () => {
@@ -432,6 +483,7 @@ export function HeroCityBillboard() {
       window.clearTimeout(startDelay);
       if (showTimer) window.clearTimeout(showTimer);
       if (rotateTimer) window.clearTimeout(rotateTimer);
+      if (prefetchTimer) window.clearTimeout(prefetchTimer);
       nudgeTimers.forEach((timer) => window.clearTimeout(timer));
       const player = playerRef.current;
       playerRef.current = null;
@@ -445,7 +497,7 @@ export function HeroCityBillboard() {
       const host = hostRef.current;
       if (host) host.innerHTML = "";
     };
-  }, [trailer, loadNext]);
+  }, [trailer, advance, prefetchNext]);
 
   return (
     <div ref={sceneRef} className="hero-city pointer-events-none relative h-[340px] w-full overflow-hidden sm:h-[420px]">
@@ -479,24 +531,25 @@ export function HeroCityBillboard() {
             {trailer ? (
               <div
                 key={trailer.youtubeKey}
-                className="billboard-switch absolute inset-0 transition-opacity duration-500 ease-out"
+                className="billboard-switch absolute inset-0 transition-opacity duration-300 ease-out"
                 style={{ opacity: screenVisible ? 1 : 0 }}>
                 {trailer.backdrop ? (
                   <div className="absolute inset-0 bg-cover bg-center" style={{ backgroundImage: `url(${trailer.backdrop})` }} />
                 ) : null}
                 <div
                   ref={hostRef}
-                  className="billboard-player-host absolute inset-0 transition-opacity duration-700"
+                  className="billboard-player-host absolute inset-0 transition-opacity duration-500"
                   style={{ opacity: playing ? 1 : 0 }}
                 />
               </div>
             ) : null}
+            {trailer ? <span key={`${trailer.youtubeKey}-sweep`} className="billboard-sweep" aria-hidden="true" /> : null}
           </div>
         </div>
         <div className="relative z-[1] h-16 w-5 bg-gradient-to-b from-[#33235a] to-[#160f2b] sm:h-20" aria-hidden="true" />
         {trailer ? (
           <div
-            className="relative z-[4] mt-2 flex max-w-full justify-center transition-opacity duration-500 ease-out"
+            className="relative z-[4] mt-2 flex max-w-full justify-center transition-opacity duration-300 ease-out"
             style={{ opacity: screenVisible ? 1 : 0, pointerEvents: screenVisible ? undefined : "none" }}>
             <Link
               key={trailer.youtubeKey}

@@ -759,6 +759,56 @@ input[type="range"].styled-slider.slider-progress::-ms-fill-lower {
   border: 0;
 }
 
+.billboard-switch {
+  animation: billboard-in 520ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+
+@keyframes billboard-in {
+  0% {
+    filter: brightness(1.95) saturate(1.25);
+    transform: scale(1.04);
+  }
+  55% {
+    filter: brightness(1.3) saturate(1.08);
+  }
+  100% {
+    filter: brightness(1) saturate(1);
+    transform: scale(1);
+  }
+}
+
+.billboard-sweep {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  z-index: 1;
+  height: 42%;
+  pointer-events: none;
+  background: linear-gradient(
+    to bottom,
+    transparent 0%,
+    rgba(255, 255, 255, 0.1) 55%,
+    rgba(255, 246, 255, 0.34) 88%,
+    transparent 100%
+  );
+  animation: billboard-sweep 560ms cubic-bezier(0.3, 0.7, 0.3, 1) both;
+}
+
+@keyframes billboard-sweep {
+  0% {
+    opacity: 0.85;
+    transform: translateY(-130%);
+  }
+  70% {
+    opacity: 0.65;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(290%);
+  }
+}
+
 .billboard-caption {
   animation: billboard-caption-in 500ms ease both;
 }
@@ -776,6 +826,8 @@ input[type="range"].styled-slider.slider-progress::-ms-fill-lower {
 
 @media (prefers-reduced-motion: reduce) {
   .hero-star,
+  .billboard-switch,
+  .billboard-sweep,
   .billboard-caption {
     animation: none;
   }
