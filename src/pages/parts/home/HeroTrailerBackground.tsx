@@ -14,7 +14,7 @@ import { createTrailerParticles, loadParticleImage } from "./trailerParticles";
 // leaves the title's backdrop on screen. The title rotates every so often.
 
 const START_DELAY_MS = 1400;
-const ROTATE_MS = 45000;
+const ROTATE_MS = 30000;
 const NEXT_RETRY_MS = 20000;
 const VIDEO_SHOW_DELAY_MS = 700;
 // The old trailer dissolves into motes that get sucked into the beam, a beat of
@@ -23,9 +23,10 @@ const VIDEO_SHOW_DELAY_MS = 700;
 const SUCK_MS = 2200;
 const GAP_MS = 250;
 const PROJECT_MS = 3200;
-// Where the saucer's beam sits, as a fraction of the hero.
+// Where the saucer's beam sits, as a fraction of the hero: the glowing lights
+// under the hull, top centre. The motes come out of and go back into this point.
 const BEAM_X = 0.5;
-const BEAM_Y = 0.045;
+const BEAM_Y = 0.105;
 const SEEN_LIMIT = 16;
 // The YouTube player is laid out as a 720p screen (so YouTube streams a sharp
 // picture) and then scaled with CSS to cover the hero.
@@ -488,10 +489,15 @@ export function HeroTrailerBackground() {
         // YouTube blocked or offline: the backdrop stays as it is.
       }
     };
-    void startPlayer();
+    // Build the YouTube player once the particle show is over, so its heavy
+    // setup never lands while motes are flying around.
+    const playerDelay = window.setTimeout(() => {
+      void startPlayer();
+    }, PROJECT_MS + 100);
 
     return () => {
       cancelled = true;
+      window.clearTimeout(playerDelay);
       if (showTimer) window.clearTimeout(showTimer);
       if (rotateTimer) window.clearTimeout(rotateTimer);
       nudgeTimers.forEach((timer) => window.clearTimeout(timer));
@@ -543,8 +549,11 @@ export function HeroTrailerBackground() {
       </div>
       {trailer ? (
         <div
+          // The title fades in as the picture does (not before, not long after),
+          // and stays for the whole rest of the cycle so it can be read.
+          style={{ transitionDelay: phase === "project" ? `${Math.round(PROJECT_MS * 0.66)}ms` : "0ms" }}
           className={`pointer-events-none absolute inset-x-0 top-[84px] z-10 flex justify-center px-4 transition-opacity duration-700 sm:top-[88px] ${
-            phase === "idle" ? "opacity-100" : "opacity-0"
+            phase === "suck" ? "opacity-0" : "opacity-100"
           }`}>
           <Link
             key={trailer.youtubeKey}

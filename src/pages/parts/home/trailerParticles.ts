@@ -96,7 +96,7 @@ function sampleImage(
   const sh = image.naturalHeight || image.height;
   if (!sw || !sh) return [];
 
-  const cols = width < 700 ? 34 : 68;
+  const cols = width < 700 ? 32 : 60;
   const rows = Math.max(10, Math.min(52, Math.round(cols * (height / width))));
   const off = document.createElement("canvas");
   off.width = cols;
@@ -123,6 +123,25 @@ function sampleImage(
   const cellW = width / cols;
   const cellH = height / rows;
 
+  // Same soft-edged spotlight as the stage's CSS mask, so the joined-up motes
+  // fade out exactly where the real picture does (and no CSS mask is needed on
+  // the canvas, which keeps it cheap to paint every frame).
+  const desktop = width >= 1024;
+  const mask = desktop ? { cx: 0.5, cy: 0.7, rx: 0.56, ry: 0.7, stop: 0.52 } : { cx: 0.5, cy: 0.35, rx: 0.6, ry: 0.85, stop: 0.48 };
+  const maskAlpha = (px: number, py: number) => {
+    const dx = (px / width - mask.cx) / mask.rx;
+    const dy = (py / height - mask.cy) / mask.ry;
+    const d = Math.sqrt(dx * dx + dy * dy);
+    if (d <= mask.stop) return 1;
+    if (d >= 1) return 0;
+    return 1 - (d - mask.stop) / (1 - mask.stop);
+  };
+
+  // Keep the mote count in a band that is dense enough to read as the picture
+  // but light enough to paint at 60fps on a phone.
+  const target = width < 700 ? 520 : 640;
+  const skip = Math.min(0.55, Math.max(0, 1 - target / (cols * rows)));
+
   for (let row = 0; row < rows; row += 1) {
     for (let col = 0; col < cols; col += 1) {
       const i = (row * cols + col) * 4;
@@ -133,12 +152,14 @@ function sampleImage(
       if (a < 40) continue;
       const lum = 0.3 * r + 0.6 * g + 0.15 * b;
       if (lum < 8) continue;
-      if (Math.random() < 0.1) continue;
+      if (Math.random() < skip) continue;
 
       // Sit close to the grid cell centre so the joined-up motes read as the
       // picture once they settle.
       const x = (col + 0.5) * cellW + (Math.random() - 0.5) * cellW * 0.28;
       const y = (row + 0.5) * cellH + (Math.random() - 0.5) * cellH * 0.28;
+      const edge = maskAlpha(x, y);
+      if (edge < 0.06) continue;
       const dist = Math.hypot(x - originX, y - originY) / maxDist;
       const delay = options.mode === "suck" ? 0.04 + dist * 0.36 + Math.random() * 0.06 : Math.random() * 0.1;
       const lift = 0.98 + Math.random() * 0.3;
@@ -146,11 +167,11 @@ function sampleImage(
       particles.push({
         x,
         y,
-        size: Math.max(1, Math.min(cellW, cellH) * (0.42 + Math.random() * 0.22)),
-        color: `${Math.min(255, Math.round(r * lift))},${Math.min(255, Math.round(g * lift))},${Math.min(255, Math.round(b * lift))}`,
+        size: Math.max(0.8, Math.min(cellW, cellH) * (0.3 + Math.random() * 0.16)),
+        color: `rgb(${Math.min(255, Math.round(r * lift))},${Math.min(255, Math.round(g * lift))},${Math.min(255, Math.round(b * lift))})`,
         delay,
         wobble: (Math.random() - 0.5) * (options.mode === "suck" ? 24 : 12),
-        brightness: Math.min(1, 0.34 + (lum / 190) * 0.66),
+        brightness: Math.min(1, 0.34 + (lum / 190) * 0.66) * edge,
       });
     }
   }
@@ -159,7 +180,7 @@ function sampleImage(
 
 function fallbackParticles(width: number, height: number, options: TrailerParticleOptions): Particle[] {
   const count = width < 700 ? 100 : 190;
-  const palette = ["255,168,228", "255,255,255", "255,84,188", "196,176,255"];
+  const palette = ["rgb(255,168,228)", "rgb(255,255,255)", "rgb(255,84,188)", "rgb(196,176,255)"];
   const particles: Particle[] = [];
   const originX = options.originX * width;
   const originY = options.originY * height;
@@ -193,7 +214,7 @@ export function createTrailerParticles(canvas: HTMLCanvasElement) {
     const rect = canvas.getBoundingClientRect();
     width = Math.max(1, Math.round(rect.width));
     height = Math.max(1, Math.round(rect.height));
-    dpr = Math.min(2, typeof window !== "undefined" ? window.devicePixelRatio || 1 : 1);
+    dpr = Math.min(1.5, typeof window !== "undefined" ? window.devicePixelRatio || 1 : 1);
     const pixelW = Math.round(width * dpr);
     const pixelH = Math.round(height * dpr);
     if (canvas.width !== pixelW || canvas.height !== pixelH) {
@@ -220,12 +241,18 @@ export function createTrailerParticles(canvas: HTMLCanvasElement) {
       return;
     }
     const t = Math.max(0, Math.min(1, (now - active.start) / active.duration));
+    // Once the motes have all landed they sit still for a beat: keep the last
+    // frame on screen and do no drawing at all until the hand-off starts.
+    if (active.mode === "project" && t > 0.47 && t <= 0.7) {
+      raf = window.requestAnimationFrame(frame);
+      return;
+    }
     const ox = active.originX * width;
     const oy = active.originY * height;
 
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, width, height);
-    ctx.globalCompositeOperation = "lighter";
+    ctx.globalCompositeOperation = "source-over";
 
     for (let i = 0; i < active.particles.length; i += 1) {
       const p = active.particles[i];
@@ -264,11 +291,13 @@ export function createTrailerParticles(canvas: HTMLCanvasElement) {
 
       if (alpha <= 0.012 || scale <= 0.05) continue;
       const radius = Math.max(0.5, p.size * scale);
-      ctx.fillStyle = `rgba(${p.color},${(alpha * 0.94).toFixed(3)})`;
+      ctx.globalAlpha = Math.min(1, alpha * 0.94);
+      ctx.fillStyle = p.color;
       ctx.beginPath();
       ctx.arc(x, y, radius, 0, Math.PI * 2);
       ctx.fill();
     }
+    ctx.globalAlpha = 1;
 
     if (t >= 1) {
       active = null;
