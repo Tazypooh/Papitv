@@ -651,7 +651,7 @@ input[type="range"].styled-slider.slider-progress::-ms-fill-lower {
 .media-row-item {
   display: flex;
   flex: 0 0 auto;
-  align-items: flex-end;
+  align-items: flex-start;
 }
 
 /* Ranked rows (Top 10 today): the number sits left of the poster, outlined */
@@ -660,7 +660,7 @@ input[type="range"].styled-slider.slider-progress::-ms-fill-lower {
   flex: 0 0 auto;
   min-width: 1.15em;
   padding-right: 0.12em;
-  margin-bottom: 2.75rem;
+  margin-top: 120px;
   text-align: right;
   font-size: 3.4rem;
   font-weight: 900;
@@ -676,7 +676,13 @@ input[type="range"].styled-slider.slider-progress::-ms-fill-lower {
 @media (min-width: 640px) {
   .media-row-rank {
     font-size: 5.5rem;
-    margin-bottom: 3rem;
+    margin-top: 148px;
+  }
+}
+
+@media (min-width: 768px) {
+  .media-row-rank {
+    margin-top: 166px;
   }
 }
 

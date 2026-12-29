@@ -173,7 +173,9 @@ export function HeroTrailerBackground() {
 
     const applyPlayback = () => {
       const player = playerRef.current;
-      if (!player) return;
+      // The YouTube API only adds playVideo/pauseVideo to the player object
+      // once it is ready, so it may still be a bare player here.
+      if (!player || typeof player.pauseVideo !== "function") return;
       if (visibleRef.current && !document.hidden) {
         player.mute();
         player.playVideo();
