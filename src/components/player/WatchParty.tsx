@@ -122,9 +122,11 @@ function buildPartyState(mediaPath: string, captions: CaptionListItem[]): Omit<W
   const audioState: WatchPartyAudioState | null = audioTrack
     ? { id: audioTrack.id, language: audioTrack.language, label: audioTrack.label }
     : null;
+  const video = typeof document !== "undefined" ? document.querySelector<HTMLVideoElement>("video") : null;
+  const currentTime = video && Number.isFinite(video.currentTime) ? video.currentTime : player.progress.time;
   return {
     mediaPath,
-    time: Math.max(0, player.progress.time),
+    time: Math.max(0, currentTime),
     playing: player.mediaPlaying.isPlaying && !player.mediaPlaying.isPaused,
     playbackRate: clampPlaybackRate(player.mediaPlaying.playbackRate),
     subtitles: buildSubtitleState(captions),
@@ -158,6 +160,13 @@ export function WatchPartySync() {
   locationRef.current = location;
   navigateRef.current = navigate;
   const eventSource = useRef<EventSource | null>(null);
+  const reconnectTimerRef = useRef<number | undefined>(undefined);
+  const disconnectTimerRef = useRef<number | undefined>(undefined);
+  const streamOpenedRef = useRef(false);
+  const streamAttemptRef = useRef(0);
+  const openStreamRef = useRef<(id: string) => void>(() => undefined);
+  const hostNeedsReadyRef = useRef(false);
+  const hostReadyTimerRef = useRef<number | undefined>(undefined);
   const partyIdRef = useRef<string | null>(null);
   const hostRef = useRef(false);
   const applyingRemoteState = useRef(false);
@@ -193,9 +202,40 @@ export function WatchPartySync() {
   }, []);
 
   const closeEventSource = useCallback(() => {
-    eventSource.current?.close();
+    if (reconnectTimerRef.current !== undefined) {
+      window.clearTimeout(reconnectTimerRef.current);
+      reconnectTimerRef.current = undefined;
+    }
+    if (disconnectTimerRef.current !== undefined) {
+      window.clearTimeout(disconnectTimerRef.current);
+      disconnectTimerRef.current = undefined;
+    }
+    const source = eventSource.current;
     eventSource.current = null;
+    source?.close();
   }, []);
+
+  const endLocalParty = useCallback(
+    (messageKey: string) => {
+      closeEventSource();
+      partyIdRef.current = null;
+      hostRef.current = false;
+      hostNeedsReadyRef.current = false;
+      if (hostReadyTimerRef.current !== undefined) {
+        window.clearTimeout(hostReadyTimerRef.current);
+        hostReadyTimerRef.current = undefined;
+      }
+      pendingRemoteState.current = null;
+      remoteStateRef.current = null;
+      remoteSubtitlesRef.current = null;
+      setPartyId(null);
+      setIsHost(false);
+      setConnected(false);
+      setError(t(messageKey));
+      setPartyParam(null);
+    },
+    [closeEventSource, setPartyParam, t],
+  );
 
   const applyRemoteSubtitles = useCallback(async () => {
     if (hostRef.current || !partyIdRef.current) return;
@@ -317,6 +357,16 @@ export function WatchPartySync() {
     async (state?: Omit<WatchPartyState, "updatedAt">) => {
       const id = partyIdRef.current;
       if (!id || !hostRef.current || applyingRemoteState.current) return;
+      if (!state) {
+        if (hostNeedsReadyRef.current) return;
+        // After a refresh (or while the next episode loads) the host's player
+        // has no stream, or has not read its metadata yet; don't overwrite the
+        // room with an empty 0:00 state in the meantime.
+        const player = usePlayerStore.getState();
+        const video = typeof document !== "undefined" ? document.querySelector<HTMLVideoElement>("video") : null;
+        const duration = video && Number.isFinite(video.duration) ? video.duration : player.progress.duration;
+        if (!player.source || player.status !== playerStatus.PLAYING || !(duration > 0)) return;
+      }
       const nextState = state ?? buildPartyState(locationRef.current.pathname, captionsRef.current);
       if (publishInFlightRef.current) {
         queuedStateRef.current = nextState;
@@ -324,11 +374,12 @@ export function WatchPartySync() {
         return;
       }
       publishInFlightRef.current = true;
+      const connectionError = t("player.watchParty.connectionError");
       try {
         await updateWatchParty(id, participantId, nextState);
+        setError((current) => (current === connectionError ? null : current));
       } catch {
-        setConnected(false);
-        setError(t("player.watchParty.connectionError"));
+        setError(connectionError);
       } finally {
         publishInFlightRef.current = false;
         if (publishQueuedRef.current) {
@@ -341,6 +392,16 @@ export function WatchPartySync() {
     },
     [participantId, t],
   );
+
+  const markHostReady = useCallback((): boolean => {
+    if (!hostNeedsReadyRef.current) return false;
+    hostNeedsReadyRef.current = false;
+    if (hostReadyTimerRef.current !== undefined) {
+      window.clearTimeout(hostReadyTimerRef.current);
+      hostReadyTimerRef.current = undefined;
+    }
+    return true;
+  }, []);
 
   const queuePublish = useCallback(() => {
     if (publishTimerRef.current !== undefined) return;
@@ -355,9 +416,74 @@ export function WatchPartySync() {
       closeEventSource();
       const source = watchPartyEvents(id, participantId);
       eventSource.current = source;
-      source.onopen = () => setConnected(true);
-      source.onerror = () => setConnected(false);
+      streamOpenedRef.current = false;
+
+      const reopen = (delay: number, verifyRoom: boolean) => {
+        if (reconnectTimerRef.current !== undefined) return;
+        // Drop this EventSource ourselves: a closed stream window (the Netlify
+        // function answers in short windows) is bridged in a moment instead of
+        // waiting for the browser's multi-second retry.
+        if (eventSource.current === source) {
+          eventSource.current = null;
+          source.close();
+        }
+        if (disconnectTimerRef.current === undefined) {
+          disconnectTimerRef.current = window.setTimeout(() => {
+            disconnectTimerRef.current = undefined;
+            if (partyIdRef.current === id) setConnected(false);
+          }, 3500);
+        }
+        reconnectTimerRef.current = window.setTimeout(() => {
+          reconnectTimerRef.current = undefined;
+          if (partyIdRef.current !== id) return;
+          if (!verifyRoom) {
+            openStreamRef.current(id);
+            return;
+          }
+          void joinWatchParty(id, participantId)
+            .then((room) => {
+              if (partyIdRef.current !== id) return;
+              setParticipants(room.participants);
+              openStreamRef.current(id);
+            })
+            .catch((error: unknown) => {
+              if (partyIdRef.current !== id) return;
+              const status = (error as { status?: number } | null)?.status;
+              if (status === 404) {
+                endLocalParty("player.watchParty.ended");
+                return;
+              }
+              // The request itself failed (a background hiccup or a busy
+              // server), not the room: keep the party and check again shortly.
+              reopen(Math.min(4000, 500 * Math.max(1, streamAttemptRef.current)), true);
+            });
+        }, delay);
+      };
+
+      source.onopen = () => {
+        if (eventSource.current !== source) return;
+        streamOpenedRef.current = true;
+        streamAttemptRef.current = 0;
+        if (disconnectTimerRef.current !== undefined) {
+          window.clearTimeout(disconnectTimerRef.current);
+          disconnectTimerRef.current = undefined;
+        }
+        setConnected(true);
+      };
+      source.onerror = () => {
+        if (eventSource.current !== source) return;
+        streamAttemptRef.current += 1;
+        const attempt = streamAttemptRef.current;
+        if (source.readyState === EventSource.CLOSED) {
+          // The browser stopped retrying this stream; only keep the party if
+          // the room is still there, otherwise the host has ended it.
+          reopen(Math.min(4000, 400 * attempt), true);
+          return;
+        }
+        reopen(streamOpenedRef.current ? 150 : Math.min(4000, 600 * attempt), false);
+      };
       const readSnapshot = (event: Event) => {
+        if (eventSource.current !== source) return;
         const data = JSON.parse((event as MessageEvent<string>).data) as WatchPartySnapshot;
         setParticipants(data.participants);
         if (!hostRef.current) applyRemoteState(data.state);
@@ -365,25 +491,18 @@ export function WatchPartySync() {
       source.addEventListener("snapshot", readSnapshot);
       source.addEventListener("sync", readSnapshot);
       source.addEventListener("participants", (event) => {
+        if (eventSource.current !== source) return;
         const data = JSON.parse((event as MessageEvent<string>).data) as { participants: number };
         setParticipants(data.participants);
       });
       source.addEventListener("ended", () => {
-        closeEventSource();
-        partyIdRef.current = null;
-        hostRef.current = false;
-        pendingRemoteState.current = null;
-        remoteStateRef.current = null;
-        remoteSubtitlesRef.current = null;
-        setPartyId(null);
-        setIsHost(false);
-        setConnected(false);
-        setError(t("player.watchParty.ended"));
-        setPartyParam(null);
+        if (eventSource.current !== source) return;
+        endLocalParty("player.watchParty.ended");
       });
     },
-    [applyRemoteState, closeEventSource, participantId, setPartyParam, t],
+    [applyRemoteState, closeEventSource, endLocalParty, participantId],
   );
+  openStreamRef.current = openStream;
 
   const connectToParty = useCallback(
     async (id: string, updateUrl: boolean) => {
@@ -394,6 +513,19 @@ export function WatchPartySync() {
         const joinedAsHost = !!room.hostId && room.hostId === participantId;
         partyIdRef.current = room.id;
         hostRef.current = joinedAsHost;
+        hostNeedsReadyRef.current = joinedAsHost;
+        if (hostReadyTimerRef.current !== undefined) {
+          window.clearTimeout(hostReadyTimerRef.current);
+          hostReadyTimerRef.current = undefined;
+        }
+        if (joinedAsHost) {
+          // A host coming back to the room (refresh, invite link) waits until
+          // its own player has reported a real position before publishing.
+          hostReadyTimerRef.current = window.setTimeout(() => {
+            hostReadyTimerRef.current = undefined;
+            if (markHostReady()) void publishState();
+          }, 8000);
+        }
         setPartyId(room.id);
         setIsHost(joinedAsHost);
         setParticipants(room.participants);
@@ -413,12 +545,12 @@ export function WatchPartySync() {
         }
       } catch {
         setError(t("player.watchParty.joinFailed"));
-        if (updateUrl) setPartyParam(null);
+        setPartyParam(null);
       } finally {
         setBusy(false);
       }
     },
-    [applyRemoteState, location.pathname, location.search, navigate, openStream, participantId, partyParam, setPartyParam, t],
+    [applyRemoteState, location.pathname, location.search, markHostReady, navigate, openStream, participantId, partyParam, publishState, setPartyParam, t],
   );
 
   useEffect(() => {
@@ -428,12 +560,25 @@ export function WatchPartySync() {
 
   useEffect(() => {
     if (!partyId || !isHost || !display) return;
-    const onPlaybackChange = () => void publishState();
-    const onSeek = () => void publishState();
+    const onPlaybackChange = () => {
+      void publishState();
+    };
+    const onSeek = (time: number) => {
+      markHostReady();
+      // The display sets the element's time right after emitting this event,
+      // so publish the seek target itself instead of the old element time.
+      const next = buildPartyState(locationRef.current.pathname, captionsRef.current);
+      if (typeof time === "number" && Number.isFinite(time)) next.time = Math.max(0, time);
+      void publishState(next);
+    };
+    const onTime = () => {
+      if (markHostReady()) void publishState();
+    };
     display.on("play", onPlaybackChange);
     display.on("pause", onPlaybackChange);
     display.on("seek", onSeek);
     display.on("playbackrate", onPlaybackChange);
+    display.on("time", onTime);
     const interval = window.setInterval(() => void publishState(), 5000);
 
     return () => {
@@ -441,9 +586,10 @@ export function WatchPartySync() {
       display.off("pause", onPlaybackChange);
       display.off("seek", onSeek);
       display.off("playbackrate", onPlaybackChange);
+      display.off("time", onTime);
       window.clearInterval(interval);
     };
-  }, [display, isHost, partyId, publishState]);
+  }, [display, isHost, partyId, markHostReady, publishState]);
 
   useEffect(() => {
     if (!partyId || !isHost) return;
@@ -603,6 +749,11 @@ export function WatchPartySync() {
       const id = partyIdRef.current;
       if (!id) return;
       hostRef.current = false;
+      hostNeedsReadyRef.current = false;
+      if (hostReadyTimerRef.current !== undefined) {
+        window.clearTimeout(hostReadyTimerRef.current);
+        hostReadyTimerRef.current = undefined;
+      }
       const body = JSON.stringify({ participantId });
       if (navigator.sendBeacon) {
         navigator.sendBeacon(`/api/watch-party/${encodeURIComponent(id)}/leave`, new Blob([body], { type: "application/json" }));
@@ -622,6 +773,11 @@ export function WatchPartySync() {
       const room = await createWatchParty(participantId, buildPartyState(location.pathname, captionsRef.current));
       partyIdRef.current = room.id;
       hostRef.current = true;
+      hostNeedsReadyRef.current = false;
+      if (hostReadyTimerRef.current !== undefined) {
+        window.clearTimeout(hostReadyTimerRef.current);
+        hostReadyTimerRef.current = undefined;
+      }
       lastPathRef.current = location.pathname;
       setPartyId(room.id);
       setIsHost(true);
@@ -657,6 +813,11 @@ export function WatchPartySync() {
     queuedStateRef.current = null;
     partyIdRef.current = null;
     hostRef.current = false;
+    hostNeedsReadyRef.current = false;
+    if (hostReadyTimerRef.current !== undefined) {
+      window.clearTimeout(hostReadyTimerRef.current);
+      hostReadyTimerRef.current = undefined;
+    }
     pendingRemoteState.current = null;
     remoteStateRef.current = null;
     remoteSubtitlesRef.current = null;
@@ -664,6 +825,7 @@ export function WatchPartySync() {
     setIsHost(false);
     setConnected(false);
     setParticipants(1);
+    setError(null);
     if (id) {
       try {
         await leaveWatchParty(id, participantId);

@@ -100,7 +100,9 @@ async function request<T>(url: string, body?: object): Promise<T> {
 
   if (!response.ok) {
     const message = await response.text();
-    throw new Error(message || "Watch party request failed");
+    const error = new Error(message || "Watch party request failed") as Error & { status?: number };
+    error.status = response.status;
+    throw error;
   }
 
   return response.json() as Promise<T>;

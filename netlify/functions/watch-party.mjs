@@ -7,8 +7,9 @@ import { randomBytes } from "node:crypto";
 
 const ROOM_LIFETIME_MS = 6 * 60 * 60 * 1000;
 const MEMBER_TIMEOUT_MS = 45 * 1000;
+const MEMBER_REFRESH_MS = 8000;
 const STREAM_WINDOW_MS = 7000;
-const STREAM_POLL_MS = 1100;
+const STREAM_POLL_MS = 500;
 const STORE_NAME = "papi-tv-watch-party";
 
 const json = (obj, status = 200) =>
@@ -121,6 +122,7 @@ async function streamEvents(id, room, participantId) {
   room.members[participantId] = Date.now();
   await writeRoom(room);
 
+  let mySeenAt = Date.now();
   const startedAt = Date.now();
   const stream = new ReadableStream({
     async start(controller) {
@@ -145,8 +147,14 @@ async function streamEvents(id, room, participantId) {
             break;
           }
           current.members = activeMembers(current);
-          current.members[participantId] = Date.now();
-          await writeRoom(current);
+          // Refresh this viewer's presence now and then: rewriting the whole
+          // room on every poll could overwrite a playback state the host
+          // posted at the same moment.
+          if (Date.now() - mySeenAt >= MEMBER_REFRESH_MS) {
+            current.members[participantId] = Date.now();
+            mySeenAt = Date.now();
+            await writeRoom(current);
+          }
 
           const stateJson = JSON.stringify(current.state);
           const participants = Object.keys(current.members).length;
