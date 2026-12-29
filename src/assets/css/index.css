@@ -703,6 +703,7 @@ input[type="range"].styled-slider.slider-progress::-ms-fill-lower {
    the page background instead of sitting in a hard rectangle. */
 .trailer-stage {
   transform-origin: 50% 0%;
+  will-change: transform, opacity;
   -webkit-mask-image: radial-gradient(60% 85% at 50% 35%, #000 48%, rgba(0, 0, 0, 0) 100%);
   mask-image: radial-gradient(60% 85% at 50% 35%, #000 48%, rgba(0, 0, 0, 0) 100%);
 }
@@ -717,31 +718,28 @@ input[type="range"].styled-slider.slider-progress::-ms-fill-lower {
 }
 
 .trailer-stage[data-phase="suck"] {
-  animation: trailer-suck 650ms cubic-bezier(0.45, 0, 0.75, 0.55) both;
+  animation: trailer-suck 700ms cubic-bezier(0.45, 0, 0.75, 0.55) both;
 }
 
 .trailer-stage[data-phase="project"] {
-  animation: trailer-project 1000ms cubic-bezier(0.16, 0.84, 0.3, 1) both;
+  animation: trailer-project 1100ms cubic-bezier(0.16, 0.84, 0.3, 1) both;
 }
 
 @keyframes trailer-suck {
   0% {
     transform: translateY(0) scale(1);
     opacity: 1;
-    filter: brightness(1);
   }
   100% {
-    transform: translateY(-18%) scale(0.7);
+    transform: translateY(-22%) scale(0.55);
     opacity: 0;
-    filter: brightness(1.5);
   }
 }
 
 @keyframes trailer-project {
   0% {
-    transform: translateY(-14%) scale(0.74);
+    transform: translateY(-16%) scale(0.6);
     opacity: 0;
-    filter: brightness(1.7);
   }
   55% {
     opacity: 1;
@@ -749,7 +747,6 @@ input[type="range"].styled-slider.slider-progress::-ms-fill-lower {
   100% {
     transform: translateY(0) scale(1);
     opacity: 1;
-    filter: brightness(1);
   }
 }
 

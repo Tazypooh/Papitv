@@ -15,14 +15,16 @@ const START_DELAY_MS = 1400;
 const ROTATE_MS = 45000;
 const NEXT_RETRY_MS = 20000;
 const VIDEO_SHOW_DELAY_MS = 700;
-// The old video fades out before the player is swapped for the next title.
-const VIDEO_FADE_OUT_MS = 650;
-// How long the next trailer takes to be beamed back down into the hero.
-const PROJECT_MS = 1000;
+// The old trailer is pulled up into the beam, then the next one is beamed down.
+const SUCK_MS = 700;
+const PROJECT_MS = 1100;
 // Keep the outgoing backdrop around while the next one fades in over it.
 const BACKDROP_FADE_MS = 1400;
 const SEEN_LIMIT = 16;
-const VIDEO_ASPECT = 16 / 9;
+// The YouTube player is laid out as a 720p screen (so YouTube streams a sharp
+// picture) and then scaled with CSS to cover the hero.
+const PLAYER_WIDTH = 1280;
+const PLAYER_HEIGHT = 720;
 const YOUTUBE_API_URL = "https://www.youtube.com/iframe_api";
 
 interface YouTubePlayer {
@@ -33,6 +35,7 @@ interface YouTubePlayer {
   pauseVideo: () => void;
   getPlayerState?: () => number;
   getIframe?: () => HTMLIFrameElement;
+  setPlaybackQuality?: (quality: string) => void;
 }
 
 interface YouTubePlayerOptions {
@@ -175,7 +178,7 @@ export function HeroTrailerBackground() {
     swapTimerRef.current = window.setTimeout(() => {
       swapTimerRef.current = null;
       projectNext();
-    }, VIDEO_FADE_OUT_MS);
+    }, SUCK_MS);
   }, []);
 
   const loadNext = useCallback(async (): Promise<void> => {
@@ -252,8 +255,7 @@ export function HeroTrailerBackground() {
       if (!scaled) return;
       const rect = container.getBoundingClientRect();
       if (rect.width <= 0 || rect.height <= 0) return;
-      const aspect = rect.width / rect.height;
-      const scale = Math.max(aspect / VIDEO_ASPECT, VIDEO_ASPECT / aspect);
+      const scale = Math.max(rect.width / PLAYER_WIDTH, rect.height / PLAYER_HEIGHT);
       scaled.style.transform = `translate(-50%, -50%) scale(${scale.toFixed(3)})`;
     };
     updateScale();
@@ -363,6 +365,15 @@ export function HeroTrailerBackground() {
             onReady: (event) => {
               const ready = event.target;
               ready.mute();
+              // Ask for HD when the connection can carry it; YouTube still
+              // adapts down if the network is weak.
+              try {
+                const connection = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
+                const fast = !connection?.saveData && !/^(slow-2g|2g|3g)$/.test(connection?.effectiveType ?? "");
+                if (fast && typeof ready.setPlaybackQuality === "function") ready.setPlaybackQuality("hd720");
+              } catch {
+                // quality hint is optional
+              }
               // Make sure the iframe carries the autoplay permission (needed by
               // Safari for a muted video inside an iframe to start on its own).
               try {
@@ -449,8 +460,10 @@ export function HeroTrailerBackground() {
           </div>
           <div
             ref={scaledRef}
-            className="absolute left-1/2 top-1/2 h-full w-full will-change-transform"
+            className="absolute left-1/2 top-1/2 will-change-transform"
             style={{
+              width: PLAYER_WIDTH,
+              height: PLAYER_HEIGHT,
               transform: "translate(-50%, -50%)",
               opacity: playing ? 1 : 0,
               transition: playing ? "opacity 1400ms ease" : "opacity 550ms ease",
