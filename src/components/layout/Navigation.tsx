@@ -21,6 +21,23 @@ export interface NavigationProps {
   doBackground?: boolean;
 }
 
+/** A tilted white die with pink pips, matching the site's accent colour. */
+function DiceIcon(props: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" className={props.className} aria-hidden="true">
+      <rect x="3.6" y="4.4" width="17" height="17" rx="4.6" transform="rotate(-8 12 12)" fill="currentColor" opacity="0.35" />
+      <rect x="3" y="3" width="17" height="17" rx="4.6" transform="rotate(-8 12 12)" fill="#ffffff" />
+      <g fill="#ec4899" transform="rotate(-8 12 12)">
+        <circle cx="7.2" cy="7.2" r="1.35" />
+        <circle cx="16.8" cy="7.2" r="1.35" />
+        <circle cx="12" cy="12" r="1.35" />
+        <circle cx="7.2" cy="16.8" r="1.35" />
+        <circle cx="16.8" cy="16.8" r="1.35" />
+      </g>
+    </svg>
+  );
+}
+
 export function Navigation(props: NavigationProps) {
   const bannerHeight = useBannerSize();
   const { loggedIn } = useAuth();
@@ -104,9 +121,13 @@ export function Navigation(props: NavigationProps) {
                 disabled={picking}
                 title={t("navigation.menu.random")}
                 aria-label={t("navigation.menu.random")}
-                className="tabbable flex items-center gap-1.5 rounded-full bg-pill-background bg-opacity-50 px-3 py-2 text-xs font-bold text-white backdrop-blur-lg transition-[background,transform] duration-100 hover:scale-105 hover:bg-pill-backgroundHover disabled:opacity-60 ssm:text-sm">
-                <Icon className={`text-lg ${picking ? "animate-spin" : ""}`} icon={Icons.DICE} />
-                <span className="hidden ssm:inline">{t("navigation.menu.random")}</span>
+                className="group tabbable relative flex h-9 w-9 items-center justify-center rounded-full bg-buttons-purple text-white shadow-[0_4px_14px_rgba(236,72,153,0.35)] ring-1 ring-white/20 transition-transform duration-150 hover:scale-110 active:scale-95 disabled:opacity-70">
+                <DiceIcon
+                  className={classNames(
+                    "h-6 w-6 drop-shadow-[0_1px_1px_rgba(0,0,0,0.3)] transition-transform duration-300",
+                    picking ? "animate-spin" : "group-hover:-rotate-12",
+                  )}
+                />
               </button>
               <Link
                 to="/feedback"
