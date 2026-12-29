@@ -17,6 +17,8 @@ const NEXT_RETRY_MS = 20000;
 const VIDEO_SHOW_DELAY_MS = 700;
 // The old video fades out before the player is swapped for the next title.
 const VIDEO_FADE_OUT_MS = 650;
+// How long the next trailer takes to be beamed back down into the hero.
+const PROJECT_MS = 1000;
 // Keep the outgoing backdrop around while the next one fades in over it.
 const BACKDROP_FADE_MS = 1400;
 const SEEN_LIMIT = 16;
@@ -104,17 +106,29 @@ export function HeroTrailerBackground() {
 
   const [trailer, setTrailer] = useState<TrendingTrailer | null>(null);
   const [playing, setPlaying] = useState(false);
+  const [phase, setPhase] = useState<"idle" | "suck" | "project">("idle");
   const [backdropLayers, setBackdropLayers] = useState<{ id: number; url: string }[]>([]);
 
   const mountedRef = useRef(true);
   const visibleRef = useRef(true);
   const loadingRef = useRef(false);
   const queuedRef = useRef(false);
+  const shownRef = useRef(false);
   const seenRef = useRef<Set<string>>(new Set());
   const playerRef = useRef<YouTubePlayer | null>(null);
   const retryTimerRef = useRef<number | null>(null);
   const swapTimerRef = useRef<number | null>(null);
+  const phaseTimerRef = useRef<number | null>(null);
   const backdropIdRef = useRef(1);
+
+  // Tells the saucer's beam (in the navigation lightbar) to flare while a
+  // trailer is pulled up or beamed back down.
+  useEffect(() => {
+    const root = document.documentElement;
+    if (phase === "idle") root.removeAttribute("data-trailer-phase");
+    else root.setAttribute("data-trailer-phase", phase);
+    return () => root.removeAttribute("data-trailer-phase");
+  }, [phase]);
 
   // Each new backdrop fades in on top of the previous one, which stays until
   // the fade is done (then gets cleaned up).
@@ -130,21 +144,37 @@ export function HeroTrailerBackground() {
     return () => window.clearTimeout(timer);
   }, [trailer?.backdrop]);
 
-  // Let the current video fade out before its player is torn down for the next
-  // title, instead of cutting to the backdrop in one frame.
+  // The trailer is "beamed" in and out like the saucer is projecting it: the
+  // current one is pulled up into the beam, then the next one unfolds from it.
   const showTrailer = useCallback((next: TrendingTrailer) => {
     if (swapTimerRef.current) {
       window.clearTimeout(swapTimerRef.current);
       swapTimerRef.current = null;
     }
-    if (!playerRef.current) {
+    setPlaying(false);
+
+    const projectNext = () => {
+      if (!mountedRef.current) return;
       setTrailer(next);
+      setPhase("project");
+      if (phaseTimerRef.current) window.clearTimeout(phaseTimerRef.current);
+      phaseTimerRef.current = window.setTimeout(() => {
+        phaseTimerRef.current = null;
+        if (mountedRef.current) setPhase("idle");
+      }, PROJECT_MS);
+    };
+
+    if (!shownRef.current) {
+      shownRef.current = true;
+      projectNext();
       return;
     }
-    setPlaying(false);
+
+    // Abduct the current trailer first, then beam the next one down.
+    setPhase("suck");
     swapTimerRef.current = window.setTimeout(() => {
       swapTimerRef.current = null;
-      if (mountedRef.current) setTrailer(next);
+      projectNext();
     }, VIDEO_FADE_OUT_MS);
   }, []);
 
@@ -203,6 +233,10 @@ export function HeroTrailerBackground() {
       if (swapTimerRef.current) {
         window.clearTimeout(swapTimerRef.current);
         swapTimerRef.current = null;
+      }
+      if (phaseTimerRef.current) {
+        window.clearTimeout(phaseTimerRef.current);
+        phaseTimerRef.current = null;
       }
     };
   }, [loadNext]);
@@ -405,25 +439,28 @@ export function HeroTrailerBackground() {
   return (
     <>
       <div ref={containerRef} aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
-        <div className={`absolute inset-0 transition-opacity duration-1000 ${playing ? "opacity-60" : "opacity-80"}`}>
-          {backdropLayers.map((layer) => (
-            <div key={layer.id} className="trailer-backdrop-fade absolute inset-0">
-              <div className="trailer-backdrop absolute inset-0 bg-cover bg-center" style={{ backgroundImage: `url(${layer.url})` }} />
-            </div>
-          ))}
+        <div className="trailer-stage absolute inset-0" data-phase={phase}>
+          <div className={`absolute inset-0 transition-opacity duration-1000 ${playing ? "opacity-55" : "opacity-80"}`}>
+            {backdropLayers.map((layer) => (
+              <div key={layer.id} className="trailer-backdrop-fade absolute inset-0">
+                <div className="trailer-backdrop absolute inset-0 bg-cover bg-center" style={{ backgroundImage: `url(${layer.url})` }} />
+              </div>
+            ))}
+          </div>
+          <div
+            ref={scaledRef}
+            className="absolute left-1/2 top-1/2 h-full w-full will-change-transform"
+            style={{
+              transform: "translate(-50%, -50%)",
+              opacity: playing ? 1 : 0,
+              transition: playing ? "opacity 1400ms ease" : "opacity 550ms ease",
+            }}>
+            <div ref={hostRef} className="trailer-player-host h-full w-full" />
+          </div>
         </div>
-        <div
-          ref={scaledRef}
-          className="absolute left-1/2 top-1/2 h-full w-full will-change-transform"
-          style={{
-            transform: "translate(-50%, -50%)",
-            opacity: playing ? 1 : 0,
-            transition: playing ? "opacity 1400ms ease" : "opacity 550ms ease",
-          }}>
-          <div ref={hostRef} className="trailer-player-host h-full w-full" />
-        </div>
-        <div className="absolute inset-0 bg-gradient-to-t from-background-main via-background-main/35 to-background-main/70" />
+        <div className="absolute inset-0 bg-gradient-to-t from-background-main via-background-main/30 to-background-main/20" />
         <div className="trailer-vignette absolute inset-0" />
+        <div className={`trailer-flash absolute inset-0 ${phase === "idle" ? "" : "trailer-flash-active"}`} />
         <div className="absolute inset-x-0 bottom-0 h-40 bg-gradient-to-t from-background-main to-transparent" />
       </div>
       {trailer ? (
@@ -431,7 +468,7 @@ export function HeroTrailerBackground() {
           <Link
             key={trailer.youtubeKey}
             to={`/title/${encodeURIComponent(mediaItemToId(trailer.media))}`}
-            className="trailer-pill tabbable pointer-events-auto inline-flex max-w-full items-center gap-2 rounded-full border border-white/15 bg-black/50 px-3 py-1.5 text-xs font-semibold text-white backdrop-blur-md transition-colors hover:bg-black/70">
+            className="trailer-pill tabbable pointer-events-auto inline-flex max-w-full items-center gap-2 rounded-full border border-white/20 bg-black/75 px-3 py-1.5 text-xs font-semibold text-white shadow-lg shadow-black/40 backdrop-blur-md transition-colors hover:bg-black/85">
             <Icon icon={Icons.PLAY} className="text-[0.6rem] text-buttons-purple" />
             <span className="truncate">{t("home.hero.trendingNow", { title: trailer.title })}</span>
           </Link>
