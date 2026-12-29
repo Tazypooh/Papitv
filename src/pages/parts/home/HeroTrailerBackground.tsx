@@ -20,9 +20,9 @@ const VIDEO_SHOW_DELAY_MS = 700;
 // The old trailer dissolves into motes that get sucked into the beam, a beat of
 // empty sky follows, then the motes are spat back out and settle into the next
 // trailer's picture.
-const SUCK_MS = 2200;
-const GAP_MS = 250;
-const PROJECT_MS = 3200;
+const SUCK_MS = 1500;
+const GAP_MS = 150;
+const PROJECT_MS = 2200;
 // Where the saucer's beam sits, as a fraction of the hero: the glowing lights
 // under the hull, top centre. The motes come out of and go back into this point.
 const BEAM_X = 0.5;
@@ -551,7 +551,7 @@ export function HeroTrailerBackground() {
         <div
           // The title fades in as the picture does (not before, not long after),
           // and stays for the whole rest of the cycle so it can be read.
-          style={{ transitionDelay: phase === "project" ? `${Math.round(PROJECT_MS * 0.66)}ms` : "0ms" }}
+          style={{ transitionDelay: phase === "project" ? `${Math.round(PROJECT_MS * 0.6)}ms` : "0ms" }}
           className={`pointer-events-none absolute inset-x-0 top-[84px] z-10 flex justify-center px-4 transition-opacity duration-700 sm:top-[88px] ${
             phase === "suck" ? "opacity-0" : "opacity-100"
           }`}>

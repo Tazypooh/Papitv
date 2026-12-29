@@ -243,7 +243,7 @@ export function createTrailerParticles(canvas: HTMLCanvasElement) {
     const t = Math.max(0, Math.min(1, (now - active.start) / active.duration));
     // Once the motes have all landed they sit still for a beat: keep the last
     // frame on screen and do no drawing at all until the hand-off starts.
-    if (active.mode === "project" && t > 0.47 && t <= 0.7) {
+    if (active.mode === "project" && t > 0.47 && t <= 0.58) {
       raf = window.requestAnimationFrame(frame);
       return;
     }
@@ -284,7 +284,7 @@ export function createTrailerParticles(canvas: HTMLCanvasElement) {
         x = ox + (p.x - ox) * e + Math.sin(local * Math.PI) * p.wobble;
         y = oy + (p.y - oy) * e;
         scale = 0.18 + e * 0.82;
-        const fadeStart = 0.7;
+        const fadeStart = 0.58;
         const tail = t > fadeStart ? Math.max(0, 1 - (t - fadeStart) / (1 - fadeStart)) : 1;
         alpha = p.brightness * Math.min(1, local * 5) * tail;
       }
