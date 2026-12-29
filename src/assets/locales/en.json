@@ -20,6 +20,28 @@
     "copied": "Copied",
     "copy": "Copy"
   },
+  "ads": {
+    "advertisement": "Advertisement",
+    "pass": {
+      "active": "Ad-free for {{time}} left",
+      "activeHint": "Ads stay off until your pass runs out. You can earn more time any time.",
+      "adFallback": "Your rewarded ad plays here",
+      "claim": "Claim reward",
+      "close": "Close",
+      "extend": "Earn more time",
+      "offerBody": "Watch {{views}} short ads and get {{hours}} hours with no ads.",
+      "offerButton": "Go ad-free",
+      "offerTitle": "Skip the ads",
+      "progress": "{{done}} of {{views}} ads watched",
+      "subtitle": "Choose your trade: watch {{views}} short ads to unlock {{hours}} hours without ads.",
+      "success": "You're ad-free for {{hours}} hours",
+      "title": "Go ad-free for {{hours}} hours",
+      "watch": "Watch an ad",
+      "watched": "Ad finished — claim your reward",
+      "watching": "Your ad is playing… {{seconds}}s"
+    },
+    "sponsored": "Sponsored"
+  },
   "auth": {
     "createAccount": "Don't have an account yet? <0>Create an account.</0>",
     "deviceNameLabel": "Device name",

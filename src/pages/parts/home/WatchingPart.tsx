@@ -1,12 +1,9 @@
-import { useAutoAnimate } from "@formkit/auto-animate/react";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { EditButton } from "@/components/buttons/EditButton";
 import { Icons } from "@/components/Icon";
-import { SectionHeading } from "@/components/layout/SectionHeading";
-import { MediaGrid } from "@/components/media/MediaGrid";
-import { WatchedMediaCard } from "@/components/media/WatchedMediaCard";
+import { MediaRow } from "@/components/media/MediaRow";
 import { useBookmarkStore } from "@/stores/bookmarks";
 import { useProgressStore } from "@/stores/progress";
 import { shouldShowProgress } from "@/stores/progress/utils";
@@ -18,7 +15,6 @@ export function WatchingPart() {
   const progressItems = useProgressStore((s) => s.items);
   const removeItem = useProgressStore((s) => s.removeItem);
   const [editing, setEditing] = useState(false);
-  const [gridRef] = useAutoAnimate<HTMLDivElement>();
 
   const sortedProgressItems = useMemo(() => {
     let output: MediaItem[] = [];
@@ -42,15 +38,15 @@ export function WatchingPart() {
   if (sortedProgressItems.length === 0) return null;
 
   return (
-    <div>
-      <SectionHeading title={t("home.continueWatching.sectionTitle")} icon={Icons.CLOCK}>
-        <EditButton editing={editing} onEdit={setEditing} />
-      </SectionHeading>
-      <MediaGrid ref={gridRef}>
-        {sortedProgressItems.map((v) => (
-          <WatchedMediaCard key={v.id} media={v} closable={editing} onClose={() => removeItem(v.id)} />
-        ))}
-      </MediaGrid>
+    <div className="mt-10 sm:mt-12">
+      <MediaRow
+        title={t("home.continueWatching.sectionTitle")}
+        icon={Icons.CLOCK}
+        items={sortedProgressItems.map((media) => ({ media }))}
+        closable={editing}
+        onClose={(media) => removeItem(media.id)}
+        action={<EditButton editing={editing} onEdit={setEditing} />}
+      />
     </div>
   );
 }

@@ -3,10 +3,8 @@ import { useTranslation } from "react-i18next";
 
 import { loadRecommendationFeed } from "@/backend/recommendation/feed";
 import { RecommendationFeed } from "@/backend/recommendation/types";
-import { Icons } from "@/components/Icon";
-import { SectionHeading } from "@/components/layout/SectionHeading";
-import { MediaGrid } from "@/components/media/MediaGrid";
-import { WatchedMediaCard } from "@/components/media/WatchedMediaCard";
+import { Icon, Icons } from "@/components/Icon";
+import { MediaRow } from "@/components/media/MediaRow";
 import { useBookmarkStore } from "@/stores/bookmarks";
 import { useProgressStore } from "@/stores/progress";
 import { useTasteStore } from "@/stores/taste";
@@ -59,44 +57,33 @@ export function ForYouPart() {
   const ratedCount = Object.keys(ratings).length;
 
   return (
-    <div className="mt-12 space-y-12">
+    <div className="mt-12 space-y-10 sm:space-y-12">
       <div>
-        <SectionHeading title={t("home.forYou.title")} icon={Icons.STAR} />
-        {ratedCount < 1 ? <p className="mb-5 text-sm text-type-secondary">{t("home.forYou.hint")}</p> : null}
         {feed ? (
           feed.forYou.length ? (
-            <MediaGrid>
-              {feed.forYou.map((item) => (
-                <WatchedMediaCard key={`${item.media.type}:${item.media.id}`} media={item.media} matchPct={item.matchPct} />
-              ))}
-            </MediaGrid>
+            <MediaRow
+              title={t("home.forYou.title")}
+              icon={Icons.STAR}
+              items={feed.forYou}
+              subtitle={ratedCount < 1 ? t("home.forYou.hint") : undefined}
+            />
           ) : null
         ) : loading ? (
-          <p className="text-sm text-type-secondary">{t("home.forYou.loading")}</p>
+          <>
+            <div className="mb-5 flex items-center font-bold uppercase text-type-link">
+              <span className="mr-2 text-xl">
+                <Icon icon={Icons.STAR} />
+              </span>
+              {t("home.forYou.title")}
+            </div>
+            <p className="text-sm text-type-secondary">{t("home.forYou.loading")}</p>
+          </>
         ) : null}
       </div>
 
-      {feed && feed.topMovies.length ? (
-        <div>
-          <SectionHeading title={t("home.forYou.topMovies")} icon={Icons.FILM} />
-          <MediaGrid>
-            {feed.topMovies.map((item) => (
-              <WatchedMediaCard key={`${item.media.type}:${item.media.id}`} media={item.media} matchPct={item.matchPct} />
-            ))}
-          </MediaGrid>
-        </div>
-      ) : null}
+      {feed && feed.topMovies.length ? <MediaRow title={t("home.forYou.topMovies")} icon={Icons.FILM} items={feed.topMovies} /> : null}
 
-      {feed && feed.topShows.length ? (
-        <div>
-          <SectionHeading title={t("home.forYou.topShows")} icon={Icons.RISING_STAR} />
-          <MediaGrid>
-            {feed.topShows.map((item) => (
-              <WatchedMediaCard key={`${item.media.type}:${item.media.id}`} media={item.media} matchPct={item.matchPct} />
-            ))}
-          </MediaGrid>
-        </div>
-      ) : null}
+      {feed && feed.topShows.length ? <MediaRow title={t("home.forYou.topShows")} icon={Icons.RISING_STAR} items={feed.topShows} /> : null}
     </div>
   );
 }

@@ -1,12 +1,9 @@
-import { useAutoAnimate } from "@formkit/auto-animate/react";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { EditButton } from "@/components/buttons/EditButton";
 import { Icons } from "@/components/Icon";
-import { SectionHeading } from "@/components/layout/SectionHeading";
-import { MediaGrid } from "@/components/media/MediaGrid";
-import { WatchedMediaCard } from "@/components/media/WatchedMediaCard";
+import { MediaRow } from "@/components/media/MediaRow";
 import { useBookmarkStore } from "@/stores/bookmarks";
 import { useProgressStore } from "@/stores/progress";
 import { MediaItem } from "@/utils/mediaTypes";
@@ -17,7 +14,6 @@ export function BookmarksPart() {
   const bookmarks = useBookmarkStore((s) => s.bookmarks);
   const removeBookmark = useBookmarkStore((s) => s.removeBookmark);
   const [editing, setEditing] = useState(false);
-  const [gridRef] = useAutoAnimate<HTMLDivElement>();
 
   const items = useMemo(() => {
     let output: MediaItem[] = [];
@@ -44,15 +40,15 @@ export function BookmarksPart() {
   if (items.length === 0) return null;
 
   return (
-    <div>
-      <SectionHeading title={t("home.bookmarks.sectionTitle") || "Bookmarks"} icon={Icons.BOOKMARK}>
-        <EditButton editing={editing} onEdit={setEditing} />
-      </SectionHeading>
-      <MediaGrid ref={gridRef}>
-        {items.map((v) => (
-          <WatchedMediaCard key={v.id} media={v} closable={editing} onClose={() => removeBookmark(v.id)} />
-        ))}
-      </MediaGrid>
+    <div className="mt-10 sm:mt-12">
+      <MediaRow
+        title={t("home.bookmarks.sectionTitle") || "Bookmarks"}
+        icon={Icons.BOOKMARK}
+        items={items.map((media) => ({ media }))}
+        closable={editing}
+        onClose={(media) => removeBookmark(media.id)}
+        action={<EditButton editing={editing} onEdit={setEditing} />}
+      />
     </div>
   );
 }

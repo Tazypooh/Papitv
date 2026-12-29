@@ -7,12 +7,12 @@ import { loadTitleMatch, scoreTitlesForTaste, tmdbSearchResultToTasteTitle, toMe
 import { decodeTMDBId, getEpisodeImage, getEpisodes, getMediaDetails, getTmdbList, mediaTypeToTMDB } from "@/backend/metadata/tmdb";
 import { MWMediaType } from "@/backend/metadata/types/mw";
 import { TMDBCastMember, TMDBEpisodeShort, TMDBMovieData, TMDBShowData } from "@/backend/metadata/types/tmdb";
+import { AdSlot } from "@/components/ads/AdSlot";
 import { Icon, Icons } from "@/components/Icon";
 import { Loading } from "@/components/layout/Loading";
 import { SectionHeading } from "@/components/layout/SectionHeading";
 import { WideContainer } from "@/components/layout/WideContainer";
-import { MediaGrid } from "@/components/media/MediaGrid";
-import { WatchedMediaCard } from "@/components/media/WatchedMediaCard";
+import { MediaRow } from "@/components/media/MediaRow";
 import { hasAired } from "@/components/player/utils/aired";
 import { useBookmarkStore } from "@/stores/bookmarks";
 import { useProgressStore } from "@/stores/progress";
@@ -685,22 +685,25 @@ export function TitlePage() {
             {/* Recommendations based on this title */}
             {recommendationsLoading || recommendations.length > 0 ? (
               <section className="mt-12">
-                <SectionHeading title={t("title.recommended")} icon={Icons.RISING_STAR} />
                 {recommendationsLoading && recommendations.length === 0 ? (
-                  <div className="flex items-center justify-center py-10">
-                    <Loading text={t("title.recommendationsLoading")} />
-                  </div>
+                  <>
+                    <SectionHeading title={t("title.recommended")} icon={Icons.RISING_STAR} />
+                    <div className="flex items-center justify-center py-10">
+                      <Loading text={t("title.recommendationsLoading")} />
+                    </div>
+                  </>
                 ) : recommendations.length > 0 ? (
-                  <MediaGrid>
-                    {recommendations.map((item) => (
-                      <WatchedMediaCard key={`${item.media.type}:${item.media.id}`} media={item.media} matchPct={item.matchPct} />
-                    ))}
-                  </MediaGrid>
+                  <MediaRow title={t("title.recommended")} icon={Icons.RISING_STAR} items={recommendations} />
                 ) : (
-                  <p className="py-4 text-type-secondary">{t("title.noRecommendations")}</p>
+                  <>
+                    <SectionHeading title={t("title.recommended")} icon={Icons.RISING_STAR} />
+                    <p className="py-4 text-type-secondary">{t("title.noRecommendations")}</p>
+                  </>
                 )}
               </section>
             ) : null}
+
+            <AdSlot name="title-bottom" className="mt-12" />
           </div>
         )}
       </WideContainer>

@@ -1,17 +1,26 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { RecommendationItem } from "@/backend/recommendation/types";
 import { Icon, Icons } from "@/components/Icon";
 import { SectionHeading } from "@/components/layout/SectionHeading";
+import { MediaItem } from "@/utils/mediaTypes";
 
 import { WatchedMediaCard } from "./WatchedMediaCard";
+
+export interface MediaRowItem {
+  media: MediaItem;
+  matchPct?: number;
+}
 
 export interface MediaRowProps {
   title: string;
   icon?: Icons;
-  items: RecommendationItem[];
+  items: MediaRowItem[];
   ranked?: boolean;
+  subtitle?: ReactNode;
+  action?: ReactNode;
+  closable?: boolean;
+  onClose?: (media: MediaItem) => void;
 }
 
 const ARROW_CLASS =
@@ -62,6 +71,7 @@ export function MediaRow(props: MediaRowProps) {
   return (
     <div>
       <SectionHeading title={props.title} icon={props.icon}>
+        {props.action ? <div className="mr-2 flex items-center">{props.action}</div> : null}
         {atStart && atEnd ? null : (
           <div className="hidden items-center gap-1.5 sm:flex">
             <button
@@ -83,6 +93,7 @@ export function MediaRow(props: MediaRowProps) {
           </div>
         )}
       </SectionHeading>
+      {props.subtitle ? <div className="-mt-2 mb-4 text-sm text-type-secondary">{props.subtitle}</div> : null}
       <div ref={scrollerRef} className="media-row">
         {props.items.map((item, index) => (
           <div key={`${item.media.type}:${item.media.id}`} className="media-row-item">
@@ -92,7 +103,12 @@ export function MediaRow(props: MediaRowProps) {
               </span>
             ) : null}
             <div className={props.ranked ? "w-[112px] sm:w-[148px] md:w-[160px]" : "w-[128px] sm:w-[156px] md:w-[168px]"}>
-              <WatchedMediaCard media={item.media} matchPct={item.matchPct} />
+              <WatchedMediaCard
+                media={item.media}
+                matchPct={item.matchPct}
+                closable={props.closable}
+                onClose={props.onClose ? () => props.onClose?.(item.media) : undefined}
+              />
             </div>
           </div>
         ))}

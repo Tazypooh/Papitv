@@ -113,6 +113,15 @@ export function HeroTrailerBackground() {
       queuedRef.current = true;
       return;
     }
+    // Do not fetch or spin up another player while the hero is off-screen.
+    if (!visibleRef.current || document.hidden) {
+      if (retryTimerRef.current) window.clearTimeout(retryTimerRef.current);
+      retryTimerRef.current = window.setTimeout(() => {
+        retryTimerRef.current = null;
+        void loadNext();
+      }, 4000);
+      return;
+    }
     loadingRef.current = true;
     try {
       if (seenRef.current.size >= SEEN_LIMIT) seenRef.current.clear();

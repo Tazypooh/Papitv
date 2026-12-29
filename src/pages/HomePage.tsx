@@ -2,7 +2,10 @@ import { useEffect, useState } from "react";
 import { Helmet } from "react-helmet-async";
 import { useTranslation } from "react-i18next";
 
+import { AdFreeOffer } from "@/components/ads/AdFreeOffer";
+import { AdSlot } from "@/components/ads/AdSlot";
 import { WideContainer } from "@/components/layout/WideContainer";
+import { LazyMount } from "@/components/utils/LazyMount";
 import { useDebounce } from "@/hooks/useDebounce";
 import { useSearchQuery } from "@/hooks/useSearchQuery";
 import { HomeLayout } from "@/pages/layouts/HomeLayout";
@@ -72,11 +75,18 @@ export function HomePage() {
         ) : (
           <>
             <WatchPartyPart />
-            <BookmarksPart />
             <WatchingPart />
+            <BookmarksPart />
+            <AdFreeOffer className="mt-10 sm:mt-12" />
+            <AdSlot name="home-top" className="mt-6 sm:mt-8" />
             <TopShelvesPart />
-            <ForYouPart />
-            <MoodShelvesPart />
+            <LazyMount>
+              <ForYouPart />
+            </LazyMount>
+            <AdSlot name="home-feed" className="mt-10 sm:mt-12" />
+            <LazyMount>
+              <MoodShelvesPart />
+            </LazyMount>
           </>
         )}
       </WideContainer>

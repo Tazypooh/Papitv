@@ -31,5 +31,23 @@
 
     // Allow autoplay of the next episode
     VITE_ALLOW_AUTOPLAY: "true",
+
+    // Monetization. Flip enabled to true once at least one slot has content.
+    // Every slot takes either an ad network's HTML (their scripts run in their
+    // own frame) or a sponsor/affiliate card:
+    //   "home-top":     { html: "<script ...></script>", height: 90 },
+    //   "home-feed":    { sponsor: { brand: "Sponsored · BC.Game", title: "...", subtitle: "...", image: "https://...", href: "https://..." } },
+    //   "title-bottom": { html: "<script ...></script>", height: 250 }
+    VITE_ADS: {
+      enabled: false,
+      slots: {},
+      // The "watch a few ads, go ad-free" choice shown on the home page.
+      pass: {
+        hours: 24,
+        views: 10,
+        seconds: 15,
+        // html: "<script ... rewarded ad code ...></script>",
+      },
+    },
   };
 })();
