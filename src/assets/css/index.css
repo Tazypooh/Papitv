@@ -718,11 +718,11 @@ input[type="range"].styled-slider.slider-progress::-ms-fill-lower {
 }
 
 .trailer-stage[data-phase="suck"] {
-  animation: trailer-suck 700ms cubic-bezier(0.45, 0, 0.75, 0.55) both;
+  animation: trailer-suck 1400ms cubic-bezier(0.4, 0, 0.6, 1) both;
 }
 
 .trailer-stage[data-phase="project"] {
-  animation: trailer-project 1100ms cubic-bezier(0.16, 0.84, 0.3, 1) both;
+  animation: trailer-project 1800ms cubic-bezier(0.22, 0.72, 0.24, 1) both;
 }
 
 @keyframes trailer-suck {
@@ -730,24 +730,35 @@ input[type="range"].styled-slider.slider-progress::-ms-fill-lower {
     transform: translateY(0) scale(1);
     opacity: 1;
   }
+  40% {
+    opacity: 1;
+  }
+  78% {
+    opacity: 0;
+  }
   100% {
-    transform: translateY(-22%) scale(0.55);
+    transform: translateY(-4%) scale(0.97);
     opacity: 0;
   }
 }
 
 @keyframes trailer-project {
   0% {
-    transform: translateY(-16%) scale(0.6);
+    transform: scale(1.03);
     opacity: 0;
   }
-  55% {
-    opacity: 1;
+  46% {
+    opacity: 0;
   }
   100% {
-    transform: translateY(0) scale(1);
+    transform: scale(1);
     opacity: 1;
   }
+}
+
+/* Motes that carry the picture up into the beam and back down again */
+.trailer-particles {
+  mix-blend-mode: screen;
 }
 
 /* Beam glow that flashes while a trailer is pulled up or beamed down */
@@ -781,20 +792,7 @@ html[data-trailer-phase] .lightbar-ufo-beam-core {
   filter: blur(1.5px) brightness(1.45);
 }
 
-/* Home hero trailer: backdrops crossfade and drift slowly, titles fade in */
-.trailer-backdrop-fade {
-  animation: trailer-backdrop-fade 1400ms ease both;
-}
-
-@keyframes trailer-backdrop-fade {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
-}
-
+/* Home hero trailer: backdrops drift slowly, titles fade in */
 .trailer-backdrop {
   animation: trailer-backdrop-drift 32s ease-out both;
   will-change: transform;
@@ -829,7 +827,6 @@ html[data-trailer-phase] .lightbar-ufo-beam-core {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .trailer-backdrop-fade,
   .trailer-backdrop,
   .trailer-pill,
   .trailer-stage {

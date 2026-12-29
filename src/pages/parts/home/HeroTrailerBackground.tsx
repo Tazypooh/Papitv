@@ -6,6 +6,8 @@ import { mediaItemToId } from "@/backend/metadata/tmdb";
 import { loadTrendingTrailer, TrendingTrailer } from "@/backend/metadata/trailers";
 import { Icon, Icons } from "@/components/Icon";
 
+import { createTrailerParticles, loadParticleImage } from "./trailerParticles";
+
 // Plays a trailer for a random trending title behind the home hero: muted,
 // looping and without controls. The player only fades in once the video is
 // actually playing, so a blocked autoplay, a dead embed or no connection just
@@ -15,11 +17,14 @@ const START_DELAY_MS = 1400;
 const ROTATE_MS = 45000;
 const NEXT_RETRY_MS = 20000;
 const VIDEO_SHOW_DELAY_MS = 700;
-// The old trailer is pulled up into the beam, then the next one is beamed down.
-const SUCK_MS = 700;
-const PROJECT_MS = 1100;
-// Keep the outgoing backdrop around while the next one fades in over it.
-const BACKDROP_FADE_MS = 1400;
+// The old trailer dissolves into motes that get sucked into the beam, a beat of
+// empty sky follows, then the next trailer is spat back out of it.
+const SUCK_MS = 1400;
+const GAP_MS = 200;
+const PROJECT_MS = 1800;
+// Where the saucer's beam sits, as a fraction of the hero.
+const BEAM_X = 0.5;
+const BEAM_Y = 0.045;
 const SEEN_LIMIT = 16;
 // The YouTube player is laid out as a 720p screen (so YouTube streams a sharp
 // picture) and then scaled with CSS to cover the hero.
@@ -106,11 +111,11 @@ export function HeroTrailerBackground() {
   const containerRef = useRef<HTMLDivElement>(null);
   const scaledRef = useRef<HTMLDivElement>(null);
   const hostRef = useRef<HTMLDivElement>(null);
+  const particlesCanvasRef = useRef<HTMLCanvasElement>(null);
 
   const [trailer, setTrailer] = useState<TrendingTrailer | null>(null);
   const [playing, setPlaying] = useState(false);
   const [phase, setPhase] = useState<"idle" | "suck" | "project">("idle");
-  const [backdropLayers, setBackdropLayers] = useState<{ id: number; url: string }[]>([]);
 
   const mountedRef = useRef(true);
   const visibleRef = useRef(true);
@@ -122,7 +127,8 @@ export function HeroTrailerBackground() {
   const retryTimerRef = useRef<number | null>(null);
   const swapTimerRef = useRef<number | null>(null);
   const phaseTimerRef = useRef<number | null>(null);
-  const backdropIdRef = useRef(1);
+  const currentBackdropRef = useRef<string | undefined>(undefined);
+  const particleSystemRef = useRef<ReturnType<typeof createTrailerParticles> | null>(null);
 
   // Tells the saucer's beam (in the navigation lightbar) to flare while a
   // trailer is pulled up or beamed back down.
@@ -133,34 +139,62 @@ export function HeroTrailerBackground() {
     return () => root.removeAttribute("data-trailer-phase");
   }, [phase]);
 
-  // Each new backdrop fades in on top of the previous one, which stays until
-  // the fade is done (then gets cleaned up).
+  // Canvas for the motes that carry the picture in and out of the beam.
   useEffect(() => {
-    const url = trailer?.backdrop;
-    if (!url) return undefined;
-    const id = backdropIdRef.current;
-    backdropIdRef.current += 1;
-    setBackdropLayers((previous) => [...previous.slice(-1), { id, url }]);
-    const timer = window.setTimeout(() => {
-      setBackdropLayers((previous) => previous.filter((layer) => layer.id === id));
-    }, BACKDROP_FADE_MS + 200);
-    return () => window.clearTimeout(timer);
-  }, [trailer?.backdrop]);
+    const canvas = particlesCanvasRef.current;
+    if (!canvas) return undefined;
+    const system = createTrailerParticles(canvas);
+    particleSystemRef.current = system;
+    system.resize();
+    let observer: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== "undefined") {
+      observer = new ResizeObserver(() => system.resize());
+      observer.observe(canvas);
+    }
+    window.addEventListener("resize", system.resize);
+    window.addEventListener("orientationchange", system.resize);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener("resize", system.resize);
+      window.removeEventListener("orientationchange", system.resize);
+      system.stop();
+      particleSystemRef.current = null;
+    };
+  }, []);
 
-  // The trailer is "beamed" in and out like the saucer is projecting it: the
-  // current one is pulled up into the beam, then the next one unfolds from it.
+  // The trailer is beamed in and out of the saucer: the old picture breaks up
+  // into motes and gets sucked up, then the next one is spat out and gathers.
   const showTrailer = useCallback((next: TrendingTrailer) => {
     if (swapTimerRef.current) {
       window.clearTimeout(swapTimerRef.current);
       swapTimerRef.current = null;
     }
+    if (phaseTimerRef.current) {
+      window.clearTimeout(phaseTimerRef.current);
+      phaseTimerRef.current = null;
+    }
     setPlaying(false);
+
+    const reducedMotion =
+      typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const nextImage = loadParticleImage(next.backdrop);
 
     const projectNext = () => {
       if (!mountedRef.current) return;
+      currentBackdropRef.current = next.backdrop;
       setTrailer(next);
       setPhase("project");
-      if (phaseTimerRef.current) window.clearTimeout(phaseTimerRef.current);
+      const startedAt = performance.now();
+      void nextImage.then((image) => {
+        if (!mountedRef.current || reducedMotion) return;
+        particleSystemRef.current?.play({
+          mode: "project",
+          duration: Math.max(500, PROJECT_MS - (performance.now() - startedAt)),
+          image,
+          originX: BEAM_X,
+          originY: BEAM_Y,
+        });
+      });
       phaseTimerRef.current = window.setTimeout(() => {
         phaseTimerRef.current = null;
         if (mountedRef.current) setPhase("idle");
@@ -173,12 +207,25 @@ export function HeroTrailerBackground() {
       return;
     }
 
-    // Abduct the current trailer first, then beam the next one down.
+    // Dissolve the current picture into motes and pull them up into the beam.
     setPhase("suck");
+    const currentImage = loadParticleImage(currentBackdropRef.current);
+    void currentImage.then((image) => {
+      if (!mountedRef.current || reducedMotion) return;
+      particleSystemRef.current?.play({
+        mode: "suck",
+        duration: SUCK_MS,
+        image,
+        originX: BEAM_X,
+        originY: BEAM_Y,
+      });
+    });
     swapTimerRef.current = window.setTimeout(() => {
       swapTimerRef.current = null;
+      // Empty sky for a beat, so the old trailer is completely gone.
+      particleSystemRef.current?.stop();
       projectNext();
-    }, SUCK_MS);
+    }, SUCK_MS + GAP_MS);
   }, []);
 
   const loadNext = useCallback(async (): Promise<void> => {
@@ -452,11 +499,13 @@ export function HeroTrailerBackground() {
       <div ref={containerRef} aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
         <div className="trailer-stage absolute inset-0" data-phase={phase}>
           <div className={`absolute inset-0 transition-opacity duration-1000 ${playing ? "opacity-55" : "opacity-80"}`}>
-            {backdropLayers.map((layer) => (
-              <div key={layer.id} className="trailer-backdrop-fade absolute inset-0">
-                <div className="trailer-backdrop absolute inset-0 bg-cover bg-center" style={{ backgroundImage: `url(${layer.url})` }} />
-              </div>
-            ))}
+            {trailer?.backdrop ? (
+              <div
+                key={trailer.backdrop}
+                className="trailer-backdrop absolute inset-0 bg-cover bg-center"
+                style={{ backgroundImage: `url(${trailer.backdrop})` }}
+              />
+            ) : null}
           </div>
           <div
             ref={scaledRef}
@@ -474,10 +523,14 @@ export function HeroTrailerBackground() {
         <div className="absolute inset-0 bg-gradient-to-t from-background-main via-background-main/30 to-background-main/20" />
         <div className="trailer-vignette absolute inset-0" />
         <div className={`trailer-flash absolute inset-0 ${phase === "idle" ? "" : "trailer-flash-active"}`} />
+        <canvas ref={particlesCanvasRef} className="trailer-particles absolute inset-0 h-full w-full" />
         <div className="absolute inset-x-0 bottom-0 h-40 bg-gradient-to-t from-background-main to-transparent" />
       </div>
       {trailer ? (
-        <div className="pointer-events-none absolute inset-x-0 top-[84px] z-10 flex justify-center px-4 sm:top-[88px]">
+        <div
+          className={`pointer-events-none absolute inset-x-0 top-[84px] z-10 flex justify-center px-4 transition-opacity duration-500 sm:top-[88px] ${
+            phase === "suck" ? "opacity-0" : "opacity-100"
+          }`}>
           <Link
             key={trailer.youtubeKey}
             to={`/title/${encodeURIComponent(mediaItemToId(trailer.media))}`}
