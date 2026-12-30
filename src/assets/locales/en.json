@@ -263,8 +263,7 @@
       "topShows": "Top TV shows"
     },
     "hero": {
-      "trendingNow": "Trending now · {{title}}",
-      "trendingLabel": "Trending now"
+      "trendingNow": "Trending now · {{title}}"
     },
     "mediaList": {
       "stopEditing": "Stop editing"

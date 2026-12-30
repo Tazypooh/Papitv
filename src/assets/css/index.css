@@ -691,6 +691,166 @@ input[type="range"].styled-slider.slider-progress::-ms-fill-lower {
 }
 
 /* Roku City-style hero scene: night sky, skyline and a billboard */
+.hero-city {
+  --bb-w: 170px;
+  --bb-left: 10px;
+  --bb-top: 10px;
+}
+
+@media (min-width: 640px) {
+  .hero-city {
+    --bb-w: 288px;
+    --bb-left: 5%;
+    --bb-top: 18px;
+  }
+}
+
+@media (min-width: 1024px) {
+  .hero-city {
+    --bb-w: 330px;
+  }
+}
+
+.billboard-column {
+  position: absolute;
+  top: var(--bb-top);
+  bottom: 0;
+  left: var(--bb-left);
+  z-index: 4;
+  display: flex;
+  width: var(--bb-w);
+  flex-direction: column;
+  align-items: center;
+  pointer-events: none;
+}
+
+.billboard-legs {
+  position: relative;
+  width: 46%;
+  height: 12px;
+  background:
+    linear-gradient(to bottom, #33235a, #160f2b) left top / 4px 100% no-repeat,
+    linear-gradient(to bottom, #33235a, #160f2b) right top / 4px 100% no-repeat,
+    linear-gradient(to bottom, #2a1a45, #1a102e) center 3px / 100% 3px no-repeat;
+}
+
+@media (min-width: 640px) {
+  .billboard-legs {
+    height: 16px;
+  }
+}
+
+.billboard-tower {
+  position: relative;
+  flex: 1 1 0%;
+  width: 86%;
+  background: linear-gradient(180deg, #130d24 0%, #0b0714 45%);
+}
+
+.billboard-tower-roof {
+  position: absolute;
+  top: 0;
+  right: -8px;
+  left: -8px;
+  z-index: 2;
+  height: 5px;
+  border-radius: 3px 3px 0 0;
+  background: #3a2459;
+}
+
+.billboard-tower-windows {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  bottom: 0;
+  left: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 9px 10px;
+  align-content: flex-start;
+  overflow: hidden;
+}
+
+.billboard-tower-windows span {
+  width: 6px;
+  height: 9px;
+  border-radius: 1px;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.billboard-tower-fade {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 3;
+  height: 72px;
+  background: linear-gradient(to bottom, transparent 0%, theme("colors.background.main") 100%);
+}
+
+.sky-stars {
+  pointer-events: none;
+}
+
+.sky-star {
+  position: absolute;
+  transition-property: transform, translate;
+  transition-timing-function: cubic-bezier(0.35, 0.02, 0.25, 1);
+  will-change: transform, translate;
+}
+
+.sky-star-dot {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border-radius: 9999px;
+  opacity: var(--star-opacity, 0.7);
+  transform: translate(-50%, -50%);
+  animation: hero-twinkle 4s ease-in-out infinite;
+}
+
+.sky-star-dot--title {
+  box-shadow: 0 0 3px 1px rgba(255, 246, 222, 0.6);
+  animation: constellation-glisten 2.4s ease-in-out infinite;
+}
+
+.sky-star-dot--bright {
+  box-shadow:
+    0 0 6px 2px rgba(255, 246, 220, 0.85),
+    0 0 11px 3px rgba(255, 200, 120, 0.3);
+}
+
+@keyframes hero-twinkle {
+  0%,
+  100% {
+    opacity: var(--star-opacity, 0.6);
+    transform: translate(-50%, -50%) scale(1);
+  }
+  50% {
+    opacity: calc(var(--star-opacity, 0.6) * 0.3);
+    transform: translate(-50%, -50%) scale(0.82);
+  }
+}
+
+@keyframes constellation-glisten {
+  0%,
+  100% {
+    opacity: 0.45;
+    filter: brightness(0.85);
+    transform: translate(-50%, -50%) scale(0.76);
+  }
+  45% {
+    opacity: 1;
+    filter: brightness(1.4);
+    transform: translate(-50%, -50%) scale(1.18);
+  }
+  60% {
+    opacity: 0.88;
+    filter: brightness(1);
+    transform: translate(-50%, -50%) scale(1);
+  }
+}
+
 .hero-city::after {
   position: absolute;
   right: 0;
@@ -723,23 +883,6 @@ input[type="range"].styled-slider.slider-progress::-ms-fill-lower {
   background: radial-gradient(circle at 35% 35%, #fff7e6 0%, #ffe9b8 55%, #f3c377 100%);
   box-shadow: 0 0 34px rgba(255, 236, 190, 0.5);
   opacity: 0.9;
-}
-
-.hero-star {
-  position: absolute;
-  border-radius: 9999px;
-  background: #fff;
-  animation: hero-twinkle 4s ease-in-out infinite;
-}
-
-@keyframes hero-twinkle {
-  0%,
-  100% {
-    opacity: var(--star-opacity, 0.6);
-  }
-  50% {
-    opacity: calc(var(--star-opacity, 0.6) * 0.3);
-  }
 }
 
 .billboard-screen::after {
@@ -809,104 +952,19 @@ input[type="range"].styled-slider.slider-progress::-ms-fill-lower {
   }
 }
 
-.billboard-marquee {
-  position: relative;
-  overflow: hidden;
-  background:
-    radial-gradient(120% 150% at 50% 0%, rgba(236, 72, 153, 0.26) 0%, transparent 62%),
-    linear-gradient(180deg, #24123f 0%, #140a26 100%);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.09),
-    inset 0 0 0 1px rgba(255, 255, 255, 0.05),
-    inset 0 0 22px rgba(0, 0, 0, 0.4);
-}
-
-.billboard-marquee::before,
-.billboard-marquee::after {
-  position: absolute;
-  right: 10px;
-  left: 10px;
-  height: 4px;
-  content: "";
-  background-image: radial-gradient(circle, #ffe9b8 0 1.2px, transparent 1.8px);
-  background-repeat: repeat-x;
-  background-size: 12px 4px;
-  opacity: 0.75;
-  animation: billboard-bulbs 1.8s ease-in-out infinite;
-}
-
-.billboard-marquee::before {
-  top: 3px;
-}
-
-.billboard-marquee::after {
-  bottom: 3px;
-  animation-delay: -0.9s;
-}
-
-@keyframes billboard-bulbs {
-  0%,
-  100% {
-    opacity: 0.45;
-  }
-  50% {
-    opacity: 0.95;
-  }
-}
-
-.billboard-marquee-eyebrow {
-  margin-bottom: 4px;
-  font-size: 0.55rem;
-  font-weight: 700;
-  line-height: 1;
-  letter-spacing: 0.22em;
-  text-align: center;
-  text-transform: uppercase;
-  color: #f9a8d4;
-}
-
-.billboard-title {
-  display: -webkit-box;
-  overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  font-size: 0.98rem;
-  font-weight: 800;
-  line-height: 1.15;
-  letter-spacing: 0.015em;
-  text-align: center;
-  color: #ffe9b8;
-  background: linear-gradient(100deg, #ffe9b8 0%, #ffd166 22%, #fffaf0 42%, #ffd166 58%, #ffb86b 80%, #ffe9b8 100%);
-  background-size: 240% 100%;
-  -webkit-background-clip: text;
-  background-clip: text;
-  -webkit-text-fill-color: transparent;
-  filter: drop-shadow(0 0 10px rgba(255, 190, 90, 0.3));
-  animation: billboard-title-shine 4.2s linear infinite;
-}
-
-@media (min-width: 640px) {
-  .billboard-title {
-    font-size: 1.16rem;
-  }
-}
-
-@keyframes billboard-title-shine {
-  0% {
-    background-position: 140% 0;
-  }
-  100% {
-    background-position: -140% 0;
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .hero-star,
+  .sky-star {
+    transition: none;
+  }
+
   .billboard-switch,
   .billboard-sweep,
-  .billboard-marquee::before,
-  .billboard-marquee::after,
-  .billboard-title {
+  .sky-star-dot,
+  .sky-star-dot--title {
     animation: none;
+  }
+
+  .sky-star-dot--title {
+    opacity: 0.95;
   }
 }

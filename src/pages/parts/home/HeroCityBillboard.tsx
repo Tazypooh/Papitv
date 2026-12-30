@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { CSSProperties } from "react";
+import type { CSSProperties, RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 
@@ -7,18 +7,25 @@ import { mediaItemToId } from "@/backend/metadata/tmdb";
 import { loadTrendingTrailer, TrendingTrailer } from "@/backend/metadata/trailers";
 
 // Roku City-style skyline under the hero. The city lights up with stars, a
-// moon and rows of buildings, and the big billboard cycles through trending
-// trailers on its own: the title's still until its muted trailer starts, then
-// the video, with the title on a glowing marquee under the screen.
+// moon and rows of buildings, a billboard on a tower at the top left cycles
+// through trending trailers on its own, and the title is spelled out by the
+// sky's own stars, which leave their spots to form the letters and then go
+// back home again.
 
 const START_DELAY_MS = 700;
-const ROTATE_MS = 18000;
-const PREFETCH_LEAD_MS = 4000;
+const TITLE_HOLD_MS = 10000;
+// Let stars gather and disperse, with a two-second black pause in between.
+const TITLE_FORM_MS = 2200;
+const TITLE_DISPERSE_MS = 1800;
+const BOARD_BLACK_MS = 2000;
+const ROTATE_MS = TITLE_FORM_MS + TITLE_HOLD_MS + TITLE_DISPERSE_MS + BOARD_BLACK_MS;
+const PREFETCH_LEAD_MS = 3000;
 const NEXT_RETRY_MS = 6000;
 const VIDEO_SHOW_DELAY_MS = 250;
 const PLAYER_START_DELAY_MS = 100;
-const FADE_OUT_MS = 180;
-const FADE_IN_DELAY_MS = 30;
+const FADE_OUT_MS = 480;
+const FADE_IN_MS = 2600;
+const FADE_IN_DELAY_MS = BOARD_BLACK_MS;
 const SEEN_LIMIT = 16;
 const YOUTUBE_API_URL = "https://www.youtube.com/iframe_api";
 
@@ -167,14 +174,27 @@ function makeSkyline(seed: number, width: number, base: number, minHeight: numbe
 const FAR_BUILDINGS = makeSkyline(11, 1440, 200, 64, 150);
 const NEAR_BUILDINGS = makeSkyline(29, 1440, 160, 36, 140);
 
-const STARS = (() => {
-  const rand = seededRandom(7);
-  return Array.from({ length: 44 }, () => ({
-    x: rand() * 100,
-    y: rand() * 55,
-    size: 1 + rand() * 1.7,
-    opacity: 0.3 + rand() * 0.55,
-    delay: rand() * 4,
+interface SkyStar {
+  x: number;
+  y: number;
+  size: number;
+  opacity: number;
+  delay: number;
+  duration: number;
+  color: string;
+}
+
+const SKY_STARS: SkyStar[] = (() => {
+  const rand = seededRandom(13);
+  const colors = ["#ffffff", "#ffffff", "#ffffff", "#fff4d6", "#dbeafe"];
+  return Array.from({ length: 280 }, () => ({
+    x: Number((1.5 + rand() * 97).toFixed(2)),
+    y: Number((2 + rand() * 46).toFixed(2)),
+    size: Number((0.9 + rand() * 1.4).toFixed(2)),
+    opacity: Number((0.28 + rand() * 0.6).toFixed(2)),
+    delay: Number((rand() * 4).toFixed(2)),
+    duration: Number((2.8 + rand() * 3).toFixed(2)),
+    color: colors[Math.floor(rand() * colors.length)],
   }));
 })();
 
@@ -228,10 +248,404 @@ function Skyline(props: { buildings: CityBuilding[]; base: number; fill: string;
   );
 }
 
+// -------------------------------------------------------- star constellation
+
+function randomHash(seed: number) {
+  const x = Math.sin(seed * 127.1 + 311.7) * 43758.5453;
+  return x - Math.floor(x);
+}
+
+interface StarPoint {
+  x: number;
+  y: number;
+  size: number;
+  delay: number;
+  duration: number;
+  bright: boolean;
+  color: string;
+}
+
+function wrapLines(ctx: CanvasRenderingContext2D, text: string, maxWidth: number): string[] {
+  const words = text.split(/\s+/).filter(Boolean);
+  const lines: string[] = [];
+  let current = "";
+  for (const word of words) {
+    const attempt = current ? `${current} ${word}` : word;
+    if (!current || ctx.measureText(attempt).width <= maxWidth) {
+      current = attempt;
+    } else {
+      lines.push(current);
+      current = word;
+    }
+  }
+  if (current) lines.push(current);
+  return lines;
+}
+
+function buildStarTitle(title: string, maxWidth: number): { stars: StarPoint[]; height: number } | null {
+  const text = title.toUpperCase().trim();
+  if (!text || maxWidth < 40) return null;
+  const canvas = document.createElement("canvas");
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+  if (!ctx) return null;
+
+  const narrow = maxWidth < 230;
+  const maxLines = narrow ? 4 : 2;
+  const maxSize = narrow ? 48 : maxWidth < 460 ? 56 : 78;
+  const maxHeight = narrow ? 150 : maxWidth < 460 ? 122 : 152;
+  const minSize = 11;
+  let fontSize = minSize;
+  let lines: string[] = [text];
+  for (let size = maxSize; size >= minSize; size -= 2) {
+    ctx.font = `800 ${size}px "Open Sans", system-ui, sans-serif`;
+    const built = wrapLines(ctx, text, maxWidth);
+    const widest = built.reduce((max, line) => Math.max(max, ctx.measureText(line).width), 0);
+    const fits = built.length <= maxLines && widest <= maxWidth && Math.round(size * 1.16) * built.length <= maxHeight;
+    if (fits || size === minSize) {
+      fontSize = size;
+      lines = built.length > 0 ? built.slice(0, maxLines) : [text];
+      break;
+    }
+  }
+
+  const lineHeight = Math.round(fontSize * 1.16);
+  const width = Math.max(1, Math.ceil(maxWidth));
+  const height = Math.max(1, lineHeight * lines.length);
+  canvas.width = width;
+  canvas.height = height;
+  ctx.font = `800 ${fontSize}px "Open Sans", system-ui, sans-serif`;
+  ctx.strokeStyle = "#ffffff";
+  ctx.lineWidth = Math.max(1.7, fontSize * 0.048);
+  ctx.lineJoin = "round";
+  ctx.lineCap = "round";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  lines.forEach((line, index) => {
+    ctx.strokeText(line, width / 2, index * lineHeight + lineHeight / 2 + 1);
+  });
+
+  const pixels = ctx.getImageData(0, 0, width, height).data;
+  const mask: number[] = [];
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      if (pixels[(y * width + x) * 4 + 3] > 110) mask.push(y * width + x);
+    }
+  }
+  if (mask.length === 0) return null;
+
+  let state = (text.split("").reduce((sum, char) => sum + char.charCodeAt(0), 0) + fontSize * 17) >>> 0;
+  const rand = () => {
+    state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+    return state / 4294967296;
+  };
+
+  const desired = Math.min(narrow ? 225 : maxWidth < 460 ? 235 : 260, SKY_STARS.length);
+  const stroke = Math.max(1.7, fontSize * 0.048);
+  let spacing = Math.max(1.2, mask.length / (desired * (stroke + 0.8)));
+  let chosen: { x: number; y: number }[] = [];
+  for (let pass = 0; pass < 5; pass += 1) {
+    chosen = [];
+    const grid = new Map<number, number[]>();
+    const cell = Math.max(1.5, spacing);
+    const minSq = spacing * spacing;
+    let attempts = 0;
+    while (chosen.length < desired && attempts < desired * 80) {
+      attempts += 1;
+      const flat = mask[Math.floor(rand() * mask.length)];
+      const x = flat % width;
+      const y = Math.floor(flat / width);
+      const cx = Math.floor(x / cell);
+      const cy = Math.floor(y / cell);
+      let ok = true;
+      for (let oy = -1; oy <= 1 && ok; oy += 1) {
+        for (let ox = -1; ox <= 1 && ok; ox += 1) {
+          const bucket = grid.get((cy + oy) * 2048 + (cx + ox));
+          if (!bucket) continue;
+          for (let index = 0; index < bucket.length; index += 2) {
+            const dx = bucket[index] - x;
+            const dy = bucket[index + 1] - y;
+            if (dx * dx + dy * dy < minSq) {
+              ok = false;
+              break;
+            }
+          }
+        }
+      }
+      if (!ok) continue;
+      chosen.push({ x, y });
+      const key = cy * 2048 + cx;
+      const bucket = grid.get(key);
+      if (bucket) bucket.push(x, y);
+      else grid.set(key, [x, y]);
+    }
+    if (chosen.length >= desired * 0.8 || spacing <= 1.3) break;
+    spacing *= 0.78;
+  }
+  if (chosen.length === 0) return null;
+
+  const baseSize = Math.max(1.25, Math.min(2.5, fontSize * 0.034));
+  const starColors = ["#ffffff", "#ffffff", "#fff4d6", "#ffe9b8", "#dbeafe"];
+  const stars: StarPoint[] = chosen.map((point) => {
+    const a = rand();
+    const b = rand();
+    const c = rand();
+    const bright = c > 0.92;
+    return {
+      x: point.x,
+      y: point.y,
+      size: Number((baseSize + a * 0.85 + (bright ? 0.85 : 0)).toFixed(2)),
+      delay: Number((b * 2.6).toFixed(2)),
+      duration: Number((1.9 + c * 1.6).toFixed(2)),
+      bright,
+      color: starColors[Math.floor(a * starColors.length)],
+    };
+  });
+  return { stars, height };
+}
+
+type TitlePhase = "hidden" | "forming" | "returning";
+
+interface StarAssignment {
+  dx: number;
+  dy: number;
+  size: number;
+  color: string;
+  bright: boolean;
+  duration: number;
+  delay: number;
+}
+
+function SkyStars({ sceneRef, title, phase }: { sceneRef: RefObject<HTMLDivElement>; title: string | null; phase: TitlePhase }) {
+  const [assignments, setAssignments] = useState<(StarAssignment | null)[] | null>(null);
+
+  useEffect(() => {
+    if (!title || phase !== "forming") {
+      setAssignments(null);
+      return undefined;
+    }
+    let alive = true;
+    let lastKey = "";
+
+    const compute = () => {
+      const scene = sceneRef.current;
+      if (!scene) return;
+      const sceneWidth = scene.clientWidth;
+      const sceneHeight = scene.clientHeight;
+      if (sceneWidth < 80 || sceneHeight < 80) return;
+      const styles = window.getComputedStyle(scene);
+      const resolve = (raw: string, fallback: number, base: number) => {
+        const value = parseFloat(raw);
+        if (!Number.isFinite(value)) return fallback;
+        return raw.trim().endsWith("%") ? (value / 100) * base : value;
+      };
+      const bbWidth = resolve(styles.getPropertyValue("--bb-w"), 170, sceneWidth);
+      const bbLeft = resolve(styles.getPropertyValue("--bb-left"), 10, sceneWidth);
+      const boxLeft = bbLeft + bbWidth + 12;
+      const boxWidth = Math.max(60, sceneWidth - boxLeft - sceneWidth * 0.03);
+      const key = `${sceneWidth}x${sceneHeight}:${title}`;
+      if (key === lastKey) return;
+      lastKey = key;
+
+      const built = buildStarTitle(title, boxWidth);
+      if (!built) {
+        setAssignments(null);
+        return;
+      }
+      const boxTop = sceneHeight * 0.41 - built.height / 2;
+      const order = SKY_STARS.map((star, index) => ({
+        index,
+        visible: (star.x / 100) * sceneWidth > bbLeft + bbWidth ? 1 : 0,
+        shuffle: randomHash(index * 7.3 + title.length * 3.1),
+      })).sort((a, b) => b.visible - a.visible || a.shuffle - b.shuffle);
+
+      const next: (StarAssignment | null)[] = SKY_STARS.map(() => null);
+      const count = Math.min(built.stars.length, order.length);
+      for (let i = 0; i < count; i += 1) {
+        const target = built.stars[i];
+        const starIndex = order[i].index;
+        const home = SKY_STARS[starIndex];
+        const dx = boxLeft + target.x - (home.x / 100) * sceneWidth;
+        const dy = boxTop + target.y - (home.y / 100) * sceneHeight;
+        const distance = Math.hypot(dx, dy);
+        next[starIndex] = {
+          dx,
+          dy,
+          size: target.size,
+          color: target.color,
+          bright: target.bright,
+          duration: Math.round(1300 + Math.min(700, distance * 0.5)),
+          delay: Math.round(randomHash(starIndex + 3) * 280 + Math.min(120, distance * 0.1)),
+        };
+      }
+      if (alive) setAssignments(next);
+    };
+
+    compute();
+    const raf = requestAnimationFrame(compute);
+    const onResize = () => {
+      lastKey = "";
+      compute();
+    };
+    window.addEventListener("resize", onResize);
+    if (typeof document !== "undefined" && document.fonts?.ready) {
+      void document.fonts.ready.then(() => {
+        if (!alive) return;
+        lastKey = "";
+        compute();
+      });
+    }
+    return () => {
+      alive = false;
+      cancelAnimationFrame(raf);
+      window.removeEventListener("resize", onResize);
+    };
+  }, [sceneRef, phase, title]);
+
+  return (
+    <div className="sky-stars absolute inset-0 z-[3]" aria-hidden="true">
+      {SKY_STARS.map((star, index) => {
+        const assignment = assignments ? assignments[index] : null;
+        const hash = randomHash(index * 1.37 + 5);
+        const duration = assignment ? assignment.duration : Math.round(1450 + hash * 350);
+        const delay = assignment ? assignment.delay : Math.round(hash * 140);
+        return (
+          <span
+            key={index}
+            className="sky-star"
+            style={
+              {
+                left: `${star.x}%`,
+                top: `${star.y}%`,
+                transform: `translateX(${assignment ? assignment.dx.toFixed(1) : 0}px)`,
+                translate: `0px ${assignment ? assignment.dy.toFixed(1) : 0}px`,
+                transitionDuration: `${duration}ms, ${Math.round(duration * 1.16)}ms`,
+                transitionDelay: `${delay}ms, ${delay + 35}ms`,
+              } as CSSProperties
+            }>
+            <span
+              className={`sky-star-dot${assignment ? " sky-star-dot--title" : ""}${assignment?.bright ? " sky-star-dot--bright" : ""}`}
+              style={
+                {
+                  width: `${assignment ? assignment.size : star.size}px`,
+                  height: `${assignment ? assignment.size : star.size}px`,
+                  background: assignment ? assignment.color : star.color,
+                  "--star-opacity": star.opacity,
+                  animationDelay: assignment ? `${(0.4 + randomHash(index + 13) * 2.2).toFixed(2)}s` : `${star.delay}s`,
+                  animationDuration: assignment ? `${(1.9 + randomHash(index + 27) * 1.6).toFixed(2)}s` : `${star.duration}s`,
+                } as CSSProperties
+              }
+            />
+          </span>
+        );
+      })}
+    </div>
+  );
+}
+
+const TOWER_WINDOW_COLORS = ["#ffd166", "#f9a8d4", "#7dd3fc", "#fca5a5", "#c4b5fd"];
+const TOWER_WINDOWS = Array.from({ length: 220 }, (_, index) => {
+  const lit = randomHash(index * 1.7 + 11) > 0.44;
+  const color = TOWER_WINDOW_COLORS[Math.floor(randomHash(index * 2.3 + 5) * TOWER_WINDOW_COLORS.length)];
+  return {
+    lit,
+    color,
+    opacity: Number((0.35 + randomHash(index + 7) * 0.55).toFixed(2)),
+  };
+});
+
 // ------------------------------------------------------------- the billboard
 
-export function HeroCityBillboard() {
+function TrailerScreen({ trailer, playerRef, hostRef, playing, visible, fadeInMs, engage }: {
+  trailer: TrendingTrailer;
+  playerRef: RefObject<YouTubePlayer>;
+  hostRef: RefObject<HTMLDivElement>;
+  playing: boolean;
+  visible: boolean;
+  fadeInMs: number;
+  engage: () => void;
+}) {
   const { t } = useTranslation();
+  const frame = useRef<HTMLDivElement>(null);
+  const last = useRef(-Infinity);
+  const sound = useRef(false);
+  const [audible, setAudible] = useState(false);
+  const [wide, setWide] = useState(false);
+  const [active, setActive] = useState(false);
+  const player = () => playerRef.current as (YouTubePlayer & { unMute?: () => void }) | null;
+
+  useEffect(() => {
+    const sync = () => setWide(document.fullscreenElement === frame.current);
+    document.addEventListener('fullscreenchange', sync);
+    return () => document.removeEventListener('fullscreenchange', sync);
+  }, []);
+
+  useEffect(() => {
+    if (!wide) return undefined;
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const escape = (e: KeyboardEvent) => { if (e.key === 'Escape') setWide(false); };
+    window.addEventListener('keydown', escape);
+    return () => {
+      document.body.style.overflow = overflow;
+      window.removeEventListener('keydown', escape);
+      if (document.fullscreenElement === frame.current) void document.exitFullscreen();
+    };
+  }, [wide]);
+
+  function expand() {
+    engage();
+    setActive(true);
+    if (wide) {
+      if (document.fullscreenElement) void document.exitFullscreen();
+      setWide(false);
+      return;
+    }
+    player()?.playVideo?.();
+    setWide(true);
+    frame.current?.requestFullscreen?.().catch(() => { /* use viewport layout */ });
+  }
+
+  function tap() {
+    const now = performance.now();
+    const twice = now - last.current < 350;
+    last.current = twice ? -Infinity : now;
+    engage();
+    setActive(true);
+    const video = player();
+    if (twice) {
+      if (!sound.current) video?.unMute?.();
+      sound.current = true;
+      setAudible(true);
+      expand();
+      return;
+    }
+    sound.current = !sound.current;
+    if (sound.current) video?.unMute?.();
+    else video?.mute?.();
+    setAudible(sound.current);
+    video?.playVideo?.();
+  }
+
+  return (
+    <div style={{border:'3px solid #625676',borderRadius:5,padding:4,background:'#110d20',boxShadow:'inset 0 1px #eee4ff, 4px 5px 0 #23182e,0 8px 30px #a43c9366'}} className="relative w-full">
+      <div className="relative aspect-video w-full">
+        <div ref={frame} className="pointer-events-auto flex items-center justify-center bg-black" style={{position:wide?'fixed':'absolute',inset:0,zIndex:wide?9999:1,touchAction:'manipulation'}}>
+          <div className="billboard-screen pointer-events-none relative aspect-video overflow-hidden" style={{width:wide?'min(100vw, 177.77dvh)':'100%',opacity:visible?1:0,transition:`opacity ${visible?fadeInMs:FADE_OUT_MS}ms ease-in-out`}}>
+            {trailer.backdrop && <div className="absolute inset-0 bg-cover bg-center" style={{backgroundImage:`url(${trailer.backdrop})`}} />}
+            <div ref={hostRef} className="billboard-player-host absolute inset-0 transition-opacity duration-500" style={{opacity:playing?1:0}} />
+          </div>
+          <button type="button" onClick={tap} disabled={!visible} className="absolute inset-0 h-full w-full select-none" style={{touchAction:'manipulation'}} aria-label={`${audible?'Mute':'Unmute'} trailer: ${trailer.title}`} title="Tap for sound · Double-tap for fullscreen">
+            <span className="absolute bottom-2 left-2 rounded-full bg-black/70 px-2 py-1 text-xs text-white">{!playing?'Play':audible?'Mute':'Unmute'}</span>
+          </button>
+          <button type="button" onClick={expand} className="absolute right-1 top-1 rounded-full bg-black/70 px-3 py-2 text-white" aria-label={wide?'Exit fullscreen':'Fullscreen'}>{wide?'×':'⛶'}</button>
+        </div>
+      </div>
+      {active && !wide && <Link className="pointer-events-auto absolute left-0 top-full z-10 mt-4 w-full rounded bg-black/80 p-1 text-center text-xs font-bold text-white" aria-label={t('home.hero.trendingNow',{title:trailer.title})} to={`/title/${encodeURIComponent(mediaItemToId(trailer.media))}`}>{trailer.title}</Link>}
+    </div>
+  );
+}
+
+export function HeroCityBillboard() {
   const sceneRef = useRef<HTMLDivElement>(null);
   const hostRef = useRef<HTMLDivElement>(null);
   const playerRef = useRef<YouTubePlayer | null>(null);
@@ -250,6 +664,7 @@ export function HeroCityBillboard() {
   const [trailer, setTrailer] = useState<TrendingTrailer | null>(null);
   const [playing, setPlaying] = useState(false);
   const [screenVisible, setScreenVisible] = useState(false);
+  const [titlePhase, setTitlePhase] = useState<TitlePhase>("hidden");
 
   const preloadBackdrop = useCallback((url?: string) => {
     if (!url) return;
@@ -320,7 +735,10 @@ export function HeroCityBillboard() {
       if (fadeInTimerRef.current) window.clearTimeout(fadeInTimerRef.current);
       fadeInTimerRef.current = window.setTimeout(() => {
         fadeInTimerRef.current = null;
-        if (mountedRef.current) setScreenVisible(true);
+        if (mountedRef.current) {
+          setScreenVisible(true);
+          setTitlePhase("forming");
+        }
       }, FADE_IN_DELAY_MS);
     } catch {
       // offline: try again on the next rotation
@@ -360,7 +778,6 @@ export function HeroCityBillboard() {
       const player = playerRef.current;
       if (!player || typeof player.pauseVideo !== "function") return;
       if (visibleRef.current && !document.hidden) {
-        player.mute();
         player.playVideo();
       } else {
         player.pauseVideo();
@@ -392,25 +809,50 @@ export function HeroCityBillboard() {
     };
   }, []);
 
-  // One player per trailer; the next title goes up on the billboard every 30s.
+  const [selected, setSelected] = useState(false);
+  const selectedRef = useRef(false);
+  selectedRef.current = selected;
+
+  useEffect(() => {
+    if (!selected) return undefined;
+    const stop = window.setInterval(() => {
+      const player = playerRef.current;
+      if (player?.getPlayerState?.() === 0) {
+        setSelected(false);
+        void advance();
+      }
+    }, 500);
+    const timeout = window.setTimeout(() => {
+      if (playerRef.current?.getPlayerState?.() !== 1) {
+        setSelected(false);
+        void advance();
+      }
+    }, 15000);
+    return () => {
+      window.clearInterval(stop);
+      window.clearTimeout(timeout);
+    };
+  }, [selected, advance]);
+
+  // Keep the same player mounted when the visitor starts a trailer.
   useEffect(() => {
     if (!trailer) return undefined;
     let cancelled = false;
     let showTimer: number | null = null;
-    let rotateTimer: number | null = null;
-    let prefetchTimer: number | null = null;
     const nudgeTimers: number[] = [];
-
-    prefetchTimer = window.setTimeout(() => {
+    const titleTimer = window.setTimeout(() => {
+      if (!cancelled && !selectedRef.current) {
+        setTitlePhase("returning");
+      }
+    }, TITLE_FORM_MS + TITLE_HOLD_MS);
+    const prefetchTimer = window.setTimeout(() => {
       if (!cancelled) void prefetchNext();
     }, ROTATE_MS - PREFETCH_LEAD_MS);
-
-    rotateTimer = window.setTimeout(() => {
-      if (!cancelled) void advance();
+    const rotateTimer = window.setTimeout(() => {
+      if (!cancelled && !selectedRef.current) void advance();
     }, ROTATE_MS);
 
     const startPlayer = async () => {
-      if (!videoAllowed()) return;
       try {
         const api = await loadYouTubeApi();
         if (cancelled) return;
@@ -419,53 +861,27 @@ export function HeroCityBillboard() {
         host.innerHTML = "";
         const mount = document.createElement("div");
         host.appendChild(mount);
-
         const key = trailer.youtubeKey;
         const playerVars: Record<string, string | number> = {
-          autoplay: 1,
-          mute: 1,
-          controls: 0,
-          disablekb: 1,
-          enablejsapi: 1,
-          fs: 0,
-          iv_load_policy: 3,
-          loop: 1,
-          modestbranding: 1,
-          playsinline: 1,
-          rel: 0,
-          playlist: key,
+          autoplay: 0, controls: 0, disablekb: 1, enablejsapi: 1, fs: 0,
+          playsinline: 1, rel: 0, origin: window.location.origin,
         };
-        if (window.location.origin.startsWith("http")) playerVars.origin = window.location.origin;
-
         const player = new api.Player(mount, {
           width: "100%",
           height: "100%",
           videoId: key,
           playerVars,
           events: {
-            onReady: (event) => {
-              const ready = event.target;
-              ready.mute();
-              try {
-                const iframe = typeof ready.getIframe === "function" ? ready.getIframe() : null;
-                if (iframe) iframe.setAttribute("allow", "autoplay; encrypted-media; picture-in-picture");
-              } catch {
-                // fine without it
+            onReady: ({ target }) => {
+              if (cancelled) return;
+              const iframe = target.getIframe?.();
+              if (iframe) {
+                iframe.tabIndex = -1;
+                iframe.setAttribute('allow', 'autoplay; encrypted-media; fullscreen');
               }
-              if (visibleRef.current && !document.hidden) ready.playVideo();
-              [700, 1600, 3000].forEach((delay) => {
-                nudgeTimers.push(
-                  window.setTimeout(() => {
-                    if (cancelled || !visibleRef.current || document.hidden) return;
-                    const current = playerRef.current;
-                    if (!current || typeof current.getPlayerState !== "function") return;
-                    const state = current.getPlayerState();
-                    if (state === 1 || state === 3) return;
-                    current.mute();
-                    current.playVideo();
-                  }, delay),
-                );
-              });
+              if (!selectedRef.current) target.mute();
+              else (target as YouTubePlayer & { unMute?: () => void }).unMute?.();
+              if (visibleRef.current && !document.hidden) target.playVideo();
             },
             onStateChange: (event) => {
               if (cancelled) return;
@@ -497,6 +913,7 @@ export function HeroCityBillboard() {
       if (showTimer) window.clearTimeout(showTimer);
       if (rotateTimer) window.clearTimeout(rotateTimer);
       if (prefetchTimer) window.clearTimeout(prefetchTimer);
+      if (titleTimer) window.clearTimeout(titleTimer);
       nudgeTimers.forEach((timer) => window.clearTimeout(timer));
       const player = playerRef.current;
       playerRef.current = null;
@@ -516,61 +933,75 @@ export function HeroCityBillboard() {
     <div ref={sceneRef} className="hero-city pointer-events-none relative h-[340px] w-full overflow-hidden sm:h-[420px]">
       <div className="hero-city-sky absolute inset-0" aria-hidden="true" />
       <div className="hero-city-horizon absolute inset-0" aria-hidden="true" />
-      <div className="absolute inset-0" aria-hidden="true">
-        {STARS.map((star, index) => (
-          <span
-            key={index}
-            className="hero-star"
-            style={
-              {
-                left: `${star.x}%`,
-                top: `${star.y}%`,
-                width: `${star.size}px`,
-                height: `${star.size}px`,
-                animationDelay: `${star.delay}s`,
-                "--star-opacity": star.opacity,
-              } as CSSProperties
-            }
-          />
-        ))}
-        <div className="hero-city-moon absolute right-[6%] top-6 h-12 w-12 rounded-full sm:right-[14%] sm:top-8 sm:h-20 sm:w-20" />
-      </div>
+      <div className="hero-city-moon absolute right-[6%] top-6 h-11 w-11 rounded-full sm:right-[6%] sm:top-8 sm:h-16 sm:w-16" aria-hidden="true" />
 
       <Skyline buildings={FAR_BUILDINGS} base={200} fill="#2a1a45" windowOpacity={0.55} className="absolute inset-x-0 bottom-0 h-[62%] w-full" />
 
-      <div className="absolute inset-x-0 top-3 flex flex-col items-center px-4 sm:top-5">
+      <SkyStars sceneRef={sceneRef} title={trailer?.title ?? null} phase={titlePhase} />
+      {trailer && titlePhase === "forming" && (
+        <Link key={trailer.youtubeKey} to={`/title/${encodeURIComponent(mediaItemToId(trailer.media))}`}
+          className="sky-name tabbable pointer-events-auto absolute z-[3] text-center font-extrabold uppercase"
+          style={{ left: 'calc(var(--bb-left) + var(--bb-w) + 12px)', right: '3%', top: '41%', transform: 'translateY(-50%)', lineHeight: 1.16, overflowWrap: 'anywhere' }}
+          ref={(node) => {
+            if (!node || node.dataset.fitted) return;
+            node.dataset.fitted = 'true';
+            const fit = () => {
+              const w = node.clientWidth;
+              const narrow = w < 230;
+              node.style.overflowWrap = 'normal';
+              for (let size = narrow ? 48 : w < 460 ? 56 : 78; size >= 10; size -= 2) {
+                const h = Math.round(size * 1.16);
+                node.style.fontSize = `${size}px`;
+                node.style.lineHeight = `${h}px`;
+                if (node.scrollWidth <= w && node.scrollHeight <= Math.min(h * (narrow ? 4 : 2), narrow ? 150 : w < 460 ? 122 : 152)) break;
+              }
+              node.style.overflowWrap = 'anywhere';
+            };
+            fit();
+            void document.fonts.ready.then(() => { if (node.isConnected) fit(); });
+            const step = Math.max(2, Math.min(5, parseFloat(node.style.fontSize) / 12));
+            node.style.backgroundImage = `radial-gradient(circle, #fff 0%, #fff3ca 36%, transparent 56%), radial-gradient(circle, #d4edff 0%, transparent 42%)`;
+            node.style.backgroundSize = `${step}px ${step}px, ${step * 2.5}px ${step * 2.5}px`;
+            node.style.backgroundClip = 'text';
+            node.style.setProperty('-webkit-background-clip', 'text');
+            node.style.color = 'transparent';
+            node.style.filter = 'drop-shadow(0 0 2px #e4cbff88)';
+            if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+              node.animate(
+                [
+                  { opacity: 0, transform: 'translateY(-50%) scale(.88)', filter: 'drop-shadow(0 0 0 #000)' },
+                  { opacity: .95, transform: 'translateY(-50%) scale(1)', filter: 'drop-shadow(0 0 10px #fff)' },
+                  { opacity: .95, transform: 'translateY(-50%) scale(1)', filter: 'drop-shadow(0 0 10px #fff)', offset: .77 },
+                  { opacity: 0, transform: 'translateY(-50%) scale(.96)', filter: 'drop-shadow(0 0 2px #e4cbff88)' },
+                ],
+                { duration: TITLE_FORM_MS + TITLE_HOLD_MS + TITLE_DISPERSE_MS, fill: 'both', easing: 'ease-in-out' },
+              );
+            }
+          }}>{trailer.title}</Link>
+      )}
+
+      <div className="billboard-column">
         {trailer ? (
-          <Link
-            key={trailer.youtubeKey}
-            to={`/title/${encodeURIComponent(mediaItemToId(trailer.media))}`}
-            className="billboard-link tabbable pointer-events-auto relative z-[4] block w-[min(72vw,320px)] transition-opacity duration-200 ease-out sm:w-[452px]"
-            style={{ opacity: screenVisible ? 1 : 0, pointerEvents: screenVisible ? undefined : "none" }}>
-            <div className="rounded-[20px] border-2 border-[#4b357a] bg-[#0e0a1c] p-1.5 shadow-[0_0_60px_rgba(236,72,153,0.3)]">
-              <div className="billboard-screen relative aspect-video w-full overflow-hidden rounded-[14px] bg-black">
-                <div key={trailer.youtubeKey} className="billboard-switch absolute inset-0">
-                  {trailer.backdrop ? (
-                    <div className="absolute inset-0 bg-cover bg-center" style={{ backgroundImage: `url(${trailer.backdrop})` }} />
-                  ) : null}
-                  <div
-                    ref={hostRef}
-                    className="billboard-player-host absolute inset-0 transition-opacity duration-300"
-                    style={{ opacity: playing ? 1 : 0 }}
-                  />
-                </div>
-                <span key={`${trailer.youtubeKey}-sweep`} className="billboard-sweep" aria-hidden="true" />
-              </div>
-              <div className="billboard-marquee mt-1.5 rounded-[12px] px-3 py-2">
-                <div className="billboard-marquee-eyebrow">{t("home.hero.trendingLabel", { defaultValue: "Trending now" })}</div>
-                <div className="billboard-title">{trailer.title}</div>
-              </div>
-            </div>
-          </Link>
+          <TrailerScreen key={trailer.youtubeKey} trailer={trailer} playerRef={playerRef} hostRef={hostRef} playing={playing} visible={screenVisible} fadeInMs={FADE_IN_MS} engage={() => { selectedRef.current = true; setSelected(true); }} />
         ) : (
-          <div className="relative z-[4] w-[min(72vw,320px)] rounded-[20px] border-2 border-[#4b357a] bg-[#0e0a1c] p-1.5 shadow-[0_0_60px_rgba(236,72,153,0.3)] sm:w-[452px]">
-            <div className="billboard-screen relative aspect-video w-full overflow-hidden rounded-[14px] bg-black" />
+          <div className="w-full rounded-[16px] border-2 border-[#4b357a] bg-[#0e0a1c] p-1.5 shadow-[0_0_46px_rgba(236,72,153,0.3)]">
+            <div className="billboard-screen relative aspect-video w-full overflow-hidden rounded-[11px] bg-black" />
           </div>
         )}
-        <div className="relative z-[1] h-10 w-5 bg-gradient-to-b from-[#33235a] to-[#160f2b] sm:h-12" aria-hidden="true" />
+        <div className="billboard-legs" aria-hidden="true" />
+        <div className="billboard-tower" aria-hidden="true">
+          <span className="billboard-tower-roof" />
+          <div className="billboard-tower-windows">
+            {TOWER_WINDOWS.map((window, index) =>
+              window.lit ? (
+                <span key={index} style={{ background: window.color, opacity: window.opacity }} />
+              ) : (
+                <span key={index} />
+              ),
+            )}
+          </div>
+          <span className="billboard-tower-fade" />
+        </div>
       </div>
 
       <Skyline

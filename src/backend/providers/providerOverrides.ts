@@ -88,6 +88,10 @@ type CinejoyServersResponse = { servers?: CinejoyServer[] };
 type CinejoyPlaylistEntry = { type?: string; playlist?: string };
 type CinejoyPayload = { data?: { stream?: CinejoyPlaylistEntry[] } };
 type VidzeeStreamResponse = { language?: string; url?: string; headers?: Record<string, string> };
+type VidFastEncryptResponse = { status?: number; result?: { servers?: string; stream?: string; token?: string } };
+type VidFastDecryptResponse<T> = { result?: T };
+type VidFastServer = { name?: string; data?: string };
+type VidFastStream = { url?: string; quality?: string; label?: string };
 
 const hindiEmbedIds = new Set(["hindiscrape-english", "hindiscrape-hindi", "hindiscrape-tamil", "hindiscrape-telugu", "hindiscrape-bengali"]);
 const vidSpeedOrigin = "https://ww1.vidspeed.sbs";
@@ -95,17 +99,23 @@ const vidSpeedApiBase = `${vidSpeedOrigin}/wp-json/fstream/v1`;
 const lookMovieBase = "https://lmscript.xyz";
 const hindiScrapeBase = "https://hindiscrape.whvx.net";
 const lookMovieStreamOrder = ["1080p", "720p", "480p", "360p", "auto"];
-// Mirrors the provider list the Vumeto player exposes (Astra, Kumo, Flux, Zen).
-// Only providers that actually answer are listed; the ones that never return
-// a source were dropped so the source list shows real options only.
+// Mirrors the Vumeto players that actually answer; Astra (stream-library) was
+// retired after it kept failing, and VidFast replaces its slot.
 const vumetoPlayerOrigin = "https://player.vumeto.live";
 const vumetoSourceConfigs: VumetoSourceConfig[] = [
-  { id: "stream-library", name: "Astra", provider: "stream-library", rank: 647, mediaTypes: ["movie", "show"] },
   { id: "uwu", name: "Kumo", provider: "uwu", rank: 646, mediaTypes: ["movie", "show"] },
   { id: "streamm4u", name: "Flux", provider: "streamm4u", rank: 644, mediaTypes: ["movie", "show"] },
   { id: "vidy-miami", name: "Vega", provider: "vidy-miami", rank: 643, mediaTypes: ["movie", "show"] },
   { id: "moviebox-0930", name: "Orion", provider: "moviebox-0930", rank: 642, mediaTypes: ["movie", "show"] },
 ];
+const retiredVumetoProviders = new Set(["stream-library"]);
+// VidFast: per-title encrypted player data, decrypted through enc-dec.app.
+const vidFastOrigin = "https://vidfast.pro";
+const vidFastEncryptApi = "https://enc-dec.app/api/enc-vidfast";
+const vidFastDecryptApi = "https://enc-dec.app/api/dec-vidfast";
+const vidFastServers = ["Alpha", "Cobra", "Max", "Oscar", "vEdge", "vFast", "vRapid"];
+const vidFastUserAgent =
+  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36";
 // Zen anime embed (aniembed.se) resolves through the AnimeX source API.
 const aniEmbedOrigin = "https://aniembed.se";
 const animexOrigin = "https://animex.one";
@@ -1453,7 +1463,9 @@ async function scrapeVumetoScan(ctx: HindiScrapeContext): Promise<SourcererOutpu
   const embedPageUrl = `${vumetoPlayerOrigin}${vumetoEmbedPath(ctx.media)}`;
   const page = await loadVumetoEmbedPage(ctx, embedPageUrl);
   const listed = typeof page === "string" ? extractVumetoProviders(page) : [];
-  const extraProviders = listed.filter((id) => !knownVumetoProviders.has(id) && id !== "aniembed");
+  const extraProviders = listed.filter(
+    (id) => !knownVumetoProviders.has(id) && !retiredVumetoProviders.has(id) && id !== "aniembed",
+  );
   if (extraProviders.length === 0) throw new NotFoundError("No additional Vumeto providers");
 
   const streams: Stream[] = [];
@@ -1467,6 +1479,168 @@ async function scrapeVumetoScan(ctx: HindiScrapeContext): Promise<SourcererOutpu
   }
   if (streams.length === 0) throw new NotFoundError("No streams found");
   return { embeds: [], stream: streams };
+}
+
+function vidFastQuality(label: string | undefined, url: string): string {
+  const value = (label ?? "").toLowerCase();
+  if (/2160|4k/.test(value)) return "4k";
+  if (/1440/.test(value)) return "1440";
+  if (/1080/.test(value)) return "1080";
+  if (/720/.test(value)) return "720";
+  if (/480/.test(value)) return "480";
+  if (/360/.test(value)) return "360";
+  const match = url.match(/(\d{3,4})[pP]/);
+  return match ? match[1] : "unknown";
+}
+
+async function scrapeVidFast(ctx: HindiScrapeContext): Promise<SourcererOutput> {
+  const media = ctx.media;
+  const tmdbId = encodeURIComponent(media.tmdbId);
+  const pageUrl =
+    media.type === "show"
+      ? `${vidFastOrigin}/tv/${tmdbId}/${media.season.number}/${media.episode.number}`
+      : `${vidFastOrigin}/movie/${tmdbId}`;
+  const baseHeaders = {
+    Referer: pageUrl,
+    Origin: vidFastOrigin,
+    "User-Agent": vidFastUserAgent,
+  };
+
+  ctx.progress(15);
+  const page = await withUpstreamTimeout(
+    ctx.proxiedFetcher<string | unknown>(pageUrl, { headers: { Referer: pageUrl, "User-Agent": vidFastUserAgent } }),
+    12_000,
+  );
+  const pageText = typeof page === "string" ? page : JSON.stringify(page);
+  let rawData = "";
+  const nextData = pageText.match(/<script id="__NEXT_DATA__"[^>]*>([\s\S]*?)<\/script>/);
+  if (nextData) {
+    try {
+      const props = JSON.stringify(JSON.parse(nextData[1]));
+      const match = props.match(/"en":"([^"]+)"/);
+      if (match) rawData = match[1];
+    } catch {
+      // fall back to the plain page patterns below
+    }
+  }
+  if (!rawData) {
+    for (const pattern of [/"en":"([^"]+)"/, /'en':'([^']+)'/, /\\"en\\":\\"([^"]+)\\"/, /data\s*=\s*"([^"]+)"/]) {
+      const match = pageText.match(pattern);
+      if (match) {
+        rawData = match[1];
+        break;
+      }
+    }
+  }
+  if (!rawData) throw new NotFoundError("No streams found");
+
+  ctx.progress(35);
+  const encryptedResponse = await withUpstreamTimeout(
+    ctx.proxiedFetcher<VidFastEncryptResponse | string>(
+      `${vidFastEncryptApi}?text=${encodeURIComponent(rawData)}&version=1`,
+      { headers: baseHeaders },
+    ),
+    10_000,
+  );
+  const encrypted = parseJsonResponse(encryptedResponse);
+  const serversUrl = encrypted?.result?.servers;
+  const streamBase = encrypted?.result?.stream;
+  if (encrypted?.status !== 200 || !serversUrl || !streamBase) throw new NotFoundError("No streams found");
+
+  const tokenHeaders = { ...baseHeaders, ...(encrypted.result?.token ? { "X-CSRF-Token": encrypted.result.token } : {}) };
+  const serversEncrypted = await withUpstreamTimeout(
+    ctx.proxiedFetcher<string>(serversUrl, { method: "POST", headers: tokenHeaders }),
+    10_000,
+  );
+  const serversCipher = typeof serversEncrypted === "string" ? serversEncrypted : JSON.stringify(serversEncrypted);
+  const serversDecrypted = await withUpstreamTimeout(
+    ctx.proxiedFetcher<VidFastDecryptResponse<VidFastServer[]> | string>(vidFastDecryptApi, {
+      method: "POST",
+      body: { text: serversCipher, version: "1" },
+      headers: { ...baseHeaders, "Content-Type": "application/json" },
+    }),
+    10_000,
+  );
+  const serverList = parseJsonResponse(serversDecrypted)?.result;
+  if (!Array.isArray(serverList) || serverList.length === 0) throw new NotFoundError("No streams found");
+  const allowed = serverList.filter((server) => server?.name && vidFastServers.includes(server.name));
+  const pool = (allowed.length > 0 ? allowed : serverList)
+    .filter((server) => typeof server?.data === "string" && server.data)
+    .slice(0, 5);
+  if (pool.length === 0) throw new NotFoundError("No streams found");
+
+  ctx.progress(60);
+  const streams: Stream[] = [];
+  const seen = new Set<string>();
+  for (const server of pool) {
+    try {
+      const streamResponse = await withUpstreamTimeout(
+        ctx.proxiedFetcher<string>(`${streamBase.replace(/\/+$/, "")}/${server.data}`, {
+          method: "POST",
+          headers: tokenHeaders,
+        }),
+        10_000,
+      );
+      const streamCipher = typeof streamResponse === "string" ? streamResponse : JSON.stringify(streamResponse);
+      if (!streamCipher) continue;
+      const decryptedResponse = await withUpstreamTimeout(
+        ctx.proxiedFetcher<VidFastDecryptResponse<VidFastStream> | string>(vidFastDecryptApi, {
+          method: "POST",
+          body: { text: streamCipher, version: "1" },
+          headers: { ...baseHeaders, "Content-Type": "application/json" },
+        }),
+        10_000,
+      );
+      const data = parseJsonResponse(decryptedResponse)?.result;
+      const url = typeof data?.url === "string" ? data.url : "";
+      if (!/^https?:\/\//i.test(url) || seen.has(url)) continue;
+      seen.add(url);
+      const isHls = /\.m3u8(?:\?|$)/i.test(url) || /mpegurl|hls/i.test(data?.quality ?? data?.label ?? "");
+      const id = streams.length === 0 ? "primary" : `mirror-${streams.length}`;
+      const streamHeaders = { referer: `${vidFastOrigin}/`, origin: vidFastOrigin, "user-agent": vidFastUserAgent };
+      if (isHls) {
+        streams.push({
+          id,
+          type: "hls",
+          playlist: makeProxyUrl(url, { ...streamHeaders, rewrite: "m3u8" }),
+          flags: [flags.CORS_ALLOWED],
+          captions: [],
+        });
+      } else {
+        streams.push({
+          id,
+          type: "file",
+          qualities: {
+            [vidFastQuality(data?.quality ?? data?.label, url)]: {
+              type: "mp4",
+              url: makeProxyUrl(url, streamHeaders),
+            },
+          },
+          flags: [flags.CORS_ALLOWED],
+          captions: [],
+        } as unknown as Stream);
+      }
+    } catch {
+      // A dead server should not hide the next one.
+    }
+  }
+  if (streams.length === 0) throw new NotFoundError("No streams found");
+  ctx.progress(100);
+  return { embeds: [], stream: streams };
+}
+
+function makeVidFastSource(): BuiltinSource {
+  return {
+    id: "vidfast",
+    name: "VidFast",
+    rank: 647,
+    type: "source",
+    disabled: false,
+    flags: [flags.CORS_ALLOWED],
+    mediaTypes: ["movie", "show"],
+    scrapeMovie: (ctx: MovieScrapeContext) => scrapeVidFast(ctx),
+    scrapeShow: (ctx: ShowScrapeContext) => scrapeVidFast(ctx),
+  };
 }
 
 async function scrapeVidzee(ctx: HindiScrapeContext, onlyServer?: string): Promise<SourcererOutput> {
@@ -2093,7 +2267,7 @@ const curatedSourceRanks: Record<string, number> = {
   "7movies": 895,
   vidzee: 894,
   meowtv: 892,
-  "stream-library": 891,
+  vidfast: 891,
   uwu: 890,
   streamm4u: 889,
   "vidy-miami": 888,
@@ -2122,6 +2296,7 @@ export function getLocalSources(): BuiltinSource[] {
       .filter((source) => !retiredBuiltinSourceIds.has(source.id))
       .map(applySourceOverrides),
     ...makeVumetoSources(),
+    makeVidFastSource(),
     makeVidLinkSource(),
     ...makeMeowTvSources(),
     ...makeCinejoySources(),

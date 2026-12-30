@@ -320,14 +320,14 @@ describe("provider overrides", () => {
   });
 
   it("scrapes Vumeto movie streams through the embed session and resolve endpoint", async () => {
-    const source = getLocalSources().find((provider) => provider.id === "stream-library");
+    const source = getLocalSources().find((provider) => provider.id === "streamm4u");
     if (!source?.scrapeMovie) throw new Error("Vumeto source is unavailable");
     const scrape = source.scrapeMovie;
 
     const proxiedFetcher = vi
       .fn()
       .mockResolvedValueOnce(
-        '<html><head><meta name="vumeto-session" content="session-token" data-providers="stream-library" data-primary-provider="stream-library"></head></html>',
+        '<html><head><meta name="vumeto-session" content="session-token" data-providers="streamm4u" data-primary-provider="streamm4u"></head></html>',
       )
       .mockResolvedValueOnce({
         sources: [
@@ -360,7 +360,7 @@ describe("provider overrides", () => {
     });
     expect(proxiedFetcher).toHaveBeenNthCalledWith(
       2,
-      "https://player.vumeto.live/_player/resolve?type=movie&id=27205&provider=stream-library",
+      "https://player.vumeto.live/_player/resolve?type=movie&id=27205&provider=streamm4u",
       {
         headers: {
           "X-Vumeto-Session": "session-token",
@@ -453,13 +453,13 @@ describe("provider overrides", () => {
   });
 
   it("streams Vumeto media through the proxy with HLS rewriting", async () => {
-    const source = getLocalSources().find((provider) => provider.id === "stream-library");
+    const source = getLocalSources().find((provider) => provider.id === "moviebox-0930");
     if (!source?.scrapeMovie) throw new Error("Vumeto source is unavailable");
     const scrape = source.scrapeMovie;
 
     const proxiedFetcher = vi
       .fn()
-      .mockResolvedValueOnce('<meta name="vumeto-session" content="session-token" data-providers="stream-library">')
+      .mockResolvedValueOnce('<meta name="vumeto-session" content="session-token" data-providers="moviebox-0930">')
       .mockResolvedValueOnce({
         sources: [
           {
@@ -495,6 +495,70 @@ describe("provider overrides", () => {
     );
     expect(proxiedPlaylist.searchParams.get("rewrite")).toBe("m3u8");
     expect(decodeURIComponent(playlist.captions[0]?.url ?? "")).toContain("https://player.vumeto.live/media/subs/en.vtt");
+  });
+
+  it("scrapes VidFast movie streams through enc-dec and its server list", async () => {
+    const source = getLocalSources().find((provider) => provider.id === "vidfast");
+    if (!source?.scrapeMovie) throw new Error("VidFast source is unavailable");
+    const scrape = source.scrapeMovie;
+
+    const proxiedFetcher = vi
+      .fn()
+      .mockResolvedValueOnce('<html><script id="__NEXT_DATA__" type="application/json">{"props":{"en":"encrypted-page"}}</script></html>')
+      .mockResolvedValueOnce({
+        status: 200,
+        result: { servers: "https://cdn.example/servers", stream: "https://cdn.example/stream", token: "csrf-token" },
+      })
+      .mockResolvedValueOnce("encrypted-servers")
+      .mockResolvedValueOnce({ result: [{ name: "Alpha", data: "srv-alpha" }, { name: "Unknown", data: "srv-other" }] })
+      .mockResolvedValueOnce("encrypted-stream")
+      .mockResolvedValueOnce({ result: { url: "https://cdn.example/master.m3u8", quality: "1080p" } });
+    const context = {
+      media: { type: "movie", tmdbId: "550", title: "Fight Club", releaseYear: 1999 },
+      proxiedFetcher,
+      progress: vi.fn(),
+    } as unknown as Parameters<typeof scrape>[0];
+
+    const output = await scrape(context);
+
+    expect(proxiedFetcher).toHaveBeenNthCalledWith(1, "https://vidfast.pro/movie/550", {
+      headers: { Referer: "https://vidfast.pro/movie/550", "User-Agent": expect.any(String) },
+    });
+    expect(proxiedFetcher).toHaveBeenNthCalledWith(
+      2,
+      "https://enc-dec.app/api/enc-vidfast?text=encrypted-page&version=1",
+      { headers: { Referer: "https://vidfast.pro/movie/550", Origin: "https://vidfast.pro", "User-Agent": expect.any(String) } },
+    );
+    expect(proxiedFetcher).toHaveBeenNthCalledWith(3, "https://cdn.example/servers", {
+      method: "POST",
+      headers: {
+        Referer: "https://vidfast.pro/movie/550",
+        Origin: "https://vidfast.pro",
+        "User-Agent": expect.any(String),
+        "X-CSRF-Token": "csrf-token",
+      },
+    });
+    expect(proxiedFetcher).toHaveBeenNthCalledWith(4, "https://enc-dec.app/api/dec-vidfast", {
+      method: "POST",
+      body: { text: "encrypted-servers", version: "1" },
+      headers: { Referer: "https://vidfast.pro/movie/550", Origin: "https://vidfast.pro", "User-Agent": expect.any(String), "Content-Type": "application/json" },
+    });
+    expect(proxiedFetcher).toHaveBeenNthCalledWith(5, "https://cdn.example/stream/srv-alpha", {
+      method: "POST",
+      headers: {
+        Referer: "https://vidfast.pro/movie/550",
+        Origin: "https://vidfast.pro",
+        "User-Agent": expect.any(String),
+        "X-CSRF-Token": "csrf-token",
+      },
+    });
+
+    const stream = output.stream?.[0];
+    if (stream?.type !== "hls") throw new Error("VidFast playlist is missing");
+    const playlist = decodeURIComponent(stream.playlist);
+    expect(playlist).toContain("https://cdn.example/master.m3u8");
+    expect(playlist).toContain("rewrite=m3u8");
+    expect(playlist).toContain("referer=https://vidfast.pro/");
   });
 
   it("scrapes VidLink movie streams with the signed CDN cookie kept on every proxy URL", async () => {
@@ -921,24 +985,24 @@ describe("provider overrides", () => {
   });
 
   it("takes turns resolving different Vumeto providers", async () => {
-    const astra = getLocalSources().find((provider) => provider.id === "stream-library");
+    const flux = getLocalSources().find((provider) => provider.id === "streamm4u");
     const kumo = getLocalSources().find((provider) => provider.id === "uwu");
-    if (!astra?.scrapeMovie || !kumo?.scrapeMovie) throw new Error("Vumeto sources are unavailable");
-    const scrapeAstra = astra.scrapeMovie;
+    if (!flux?.scrapeMovie || !kumo?.scrapeMovie) throw new Error("Vumeto sources are unavailable");
+    const scrapeFlux = flux.scrapeMovie;
     const scrapeKumo = kumo.scrapeMovie;
 
     let activeResolves = 0;
     let peakResolves = 0;
     const proxiedFetcher = vi.fn(async (url: string) => {
       if (url === "https://player.vumeto.live/embed/movie/550") {
-        return '<meta name="vumeto-session" content="session-token" data-providers="stream-library,uwu">';
+        return '<meta name="vumeto-session" content="session-token" data-providers="streamm4u,uwu">';
       }
       if (url.includes("/_player/resolve")) {
         activeResolves += 1;
         peakResolves = Math.max(peakResolves, activeResolves);
         await new Promise((resolve) => setTimeout(resolve, 10));
         activeResolves -= 1;
-        const name = url.includes("provider=uwu") ? "uwu" : "astra";
+        const name = url.includes("provider=uwu") ? "uwu" : "flux";
         return { sources: [{ url: `https://media.vumeto.live/${name}.m3u8`, type: "hls" }] };
       }
       throw new Error(`unexpected request ${url}`);
@@ -947,9 +1011,9 @@ describe("provider overrides", () => {
       media: { type: "movie", tmdbId: "550", title: "Fight Club", releaseYear: 1999 },
       proxiedFetcher,
       progress: vi.fn(),
-    } as unknown as Parameters<typeof scrapeAstra>[0];
+    } as unknown as Parameters<typeof scrapeFlux>[0];
 
-    const outputs = await Promise.all([scrapeAstra(context), scrapeKumo(context)]);
+    const outputs = await Promise.all([scrapeFlux(context), scrapeKumo(context)]);
 
     expect(peakResolves).toBe(1);
     expect(outputs.every((output) => (output.stream ?? []).length > 0)).toBe(true);
@@ -963,7 +1027,7 @@ describe("provider overrides", () => {
     const sources = getLocalSources();
     expect(sources.map((source) => source.id)).toEqual(
       expect.arrayContaining([
-        "stream-library",
+        "vidfast",
         "uwu",
         "streamm4u",
         "vidy-miami",
@@ -985,7 +1049,7 @@ describe("provider overrides", () => {
       expect.arrayContaining(["cinelite-vault", "hdmoviepoint", "zensub", "aniembed", "kurage-sub"]),
     );
 
-    expect(sources.find((source) => source.id === "stream-library")?.mediaTypes).toEqual(["movie", "show"]);
+    expect(sources.find((source) => source.id === "vidfast")?.mediaTypes).toEqual(["movie", "show"]);
     expect(sources.find((source) => source.id === "vidy-miami")?.mediaTypes).toEqual(["movie", "show"]);
     expect(sources.find((source) => source.id === "vidlink")?.mediaTypes).toEqual(["movie", "show"]);
     expect(sources.find((source) => source.id === "meowtv")?.mediaTypes).toEqual(["movie", "show"]);
@@ -996,13 +1060,14 @@ describe("provider overrides", () => {
     expect(new Set(sources.map((source) => source.rank)).size).toBe(sources.length);
     expect(sources.find((source) => source.id === "8stream")?.rank).toBeGreaterThan(sources.find((source) => source.id === "vidrift")!.rank);
     expect(sources.find((source) => source.id === "soapertv")?.rank).toBeGreaterThan(sources.find((source) => source.id === "vidrift")!.rank);
-    expect(sources.find((source) => source.id === "8stream")?.rank).toBeGreaterThan(sources.find((source) => source.id === "stream-library")!.rank);
+    expect(sources.find((source) => source.id === "8stream")?.rank).toBeGreaterThan(sources.find((source) => source.id === "vidfast")!.rank);
+    expect(sources.map((source) => source.id)).not.toContain("stream-library");
     const ids = sources.map((source) => source.id);
     expect(ids.slice(0, 5)).toEqual(["cinejoy", "cinejoy-light", "cinejoy-nebula", "cinejoy-solara", "cinejoy-polaris"]);
     expect(ids.indexOf("movy")).toBeLessThan(ids.indexOf("vidrock-atlas"));
     expect(ids.indexOf("videasy")).toBeLessThan(ids.indexOf("vidrock-atlas"));
     expect(ids.indexOf("vidlink")).toBeLessThan(ids.indexOf("vidrift"));
-    expect(ids.indexOf("movy")).toBeLessThan(ids.indexOf("stream-library"));
+    expect(ids.indexOf("movy")).toBeLessThan(ids.indexOf("vidfast"));
     const scores = sources.map((source) => sourcePriorityScore(source.id, source.rank));
     expect(scores).toEqual([...scores].sort((a, b) => b - a));
     expect(getLocalEmbeds().find((embed) => embed.id === "zen")?.name).toBe("Zen");
@@ -1219,13 +1284,13 @@ describe("provider overrides", () => {
   });
 
   it("skips Vumeto providers the player does not list for the title", async () => {
-    const source = getLocalSources().find((provider) => provider.id === "stream-library");
+    const source = getLocalSources().find((provider) => provider.id === "streamm4u");
     if (!source?.scrapeMovie) throw new Error("Vumeto source is unavailable");
     const scrape = source.scrapeMovie;
 
     const proxiedFetcher = vi
       .fn()
-      .mockResolvedValueOnce('<meta name="vumeto-session" content="session-token" data-providers="streamm4u,uwu">');
+      .mockResolvedValueOnce('<meta name="vumeto-session" content="session-token" data-providers="musical,uwu">');
     const context = {
       media: { type: "movie", tmdbId: "1003596", title: "Avengers: Doomsday", releaseYear: 2026 },
       proxiedFetcher,
