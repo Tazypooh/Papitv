@@ -1043,6 +1043,13 @@ describe("provider overrides", () => {
         "vidzee",
         "vumeto-scan",
         "zendub",
+        "vidnest-alfa",
+        "vidnest-beta",
+        "vidprime-echo",
+        "vidprime-pulse",
+        "vidprime-quasar",
+        "tizen-allinone-vidrock",
+        "cb-vidrock",
       ]),
     );
     expect(sources.map((source) => source.id)).not.toEqual(
@@ -1063,7 +1070,13 @@ describe("provider overrides", () => {
     expect(sources.find((source) => source.id === "8stream")?.rank).toBeGreaterThan(sources.find((source) => source.id === "vidfast")!.rank);
     expect(sources.map((source) => source.id)).not.toContain("stream-library");
     const ids = sources.map((source) => source.id);
-    expect(ids.slice(0, 5)).toEqual(["cinejoy", "cinejoy-light", "cinejoy-nebula", "cinejoy-solara", "cinejoy-polaris"]);
+    expect(ids.slice(0, 5)).toEqual(["vidnest-alfa", "vidprime-echo", "tizen-allinone-vidrock", "cb-vidrock", "vidprime-pulse"]);
+    expect(sources.find((source) => source.id === "vidnest-alfa")?.rank).toBeGreaterThan(
+      sources.find((source) => source.id === "vidnest-beta")!.rank,
+    );
+    expect(sources.find((source) => source.id === "vidnest-beta")?.rank).toBeGreaterThan(
+      sources.find((source) => source.id === "cinejoy")!.rank,
+    );
     expect(ids.indexOf("movy")).toBeLessThan(ids.indexOf("vidrock-atlas"));
     expect(ids.indexOf("videasy")).toBeLessThan(ids.indexOf("vidrock-atlas"));
     expect(ids.indexOf("vidlink")).toBeLessThan(ids.indexOf("vidrift"));

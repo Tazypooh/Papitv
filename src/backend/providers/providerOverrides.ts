@@ -2248,12 +2248,20 @@ function makeLookMovieQualitySources(): BuiltinSource[] {
   );
 }
 
-// Sources are tried in this order, most reliable first. Everything else keeps
-// its provider rank beneath them, and sources known to be poor fits (VidRift and
-// VidRock, whose encodes are mostly non-English) sit at the very bottom.
-// Cinejoy sits well above the rest so its health history can never push it
-// behind another provider: it is the first source tried for every title.
+// Sources are tried in this order, most reliable first. The top tier comes from
+// real playback results on the device: VidNest Alfa leads (FlixHQ's audio is
+// sometimes pitched high), followed by the strongest background-verified
+// performers, then the Cinejoy and LookMovie families. Everything else keeps
+// its provider rank beneath them, and sources known to be poor fits (VidRift
+// and VidRock, whose encodes are mostly non-English) sit at the very bottom.
 const curatedSourceRanks: Record<string, number> = {
+  "vidnest-alfa": 1000,
+  "vidprime-echo": 995,
+  "tizen-allinone-vidrock": 990,
+  "cb-vidrock": 985,
+  "vidprime-pulse": 980,
+  "vidprime-quasar": 975,
+  "vidnest-beta": 965,
   cinejoy: 960,
   "cinejoy-light": 959,
   "cinejoy-nebula": 958,
