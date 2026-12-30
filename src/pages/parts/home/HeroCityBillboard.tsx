@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useRef, useState } from "react";
 import type { CSSProperties, RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
@@ -22,10 +22,12 @@ const ROTATE_MS = TITLE_FORM_MS + TITLE_HOLD_MS + TITLE_DISPERSE_MS + BOARD_BLAC
 const PREFETCH_LEAD_MS = 3000;
 const NEXT_RETRY_MS = 6000;
 const VIDEO_SHOW_DELAY_MS = 250;
-const PLAYER_START_DELAY_MS = 100;
+// The title waits for the player to finish mounting (or this cap) before the
+// stars take off, so the iframe never stutters their flight.
+const PLAYER_START_DELAY_MS = 60;
+const PLAYER_READY_TIMEOUT_MS = 900;
 const FADE_OUT_MS = 480;
 const FADE_IN_MS = 1200;
-const FADE_IN_DELAY_MS = 30;
 const SEEN_LIMIT = 16;
 const YOUTUBE_API_URL = "https://www.youtube.com/iframe_api";
 
@@ -412,7 +414,18 @@ function getTitleLayout(title: string, maxWidth: number): TitleLayout | null {
   return { text, fontSize: minSize, lineHeight, height: lineHeight * lines.length, lines };
 }
 
+const starTitleCache = new Map<string, { stars: StarPoint[]; height: number } | null>();
+
 function buildStarTitle(title: string, maxWidth: number): { stars: StarPoint[]; height: number } | null {
+  const cacheKey = `${title}:${maxWidth}`;
+  if (starTitleCache.has(cacheKey)) return starTitleCache.get(cacheKey) ?? null;
+  const built = buildStarTitleUncached(title, maxWidth);
+  if (starTitleCache.size >= 12) starTitleCache.clear();
+  starTitleCache.set(cacheKey, built);
+  return built;
+}
+
+function buildStarTitleUncached(title: string, maxWidth: number): { stars: StarPoint[]; height: number } | null {
   const layout = getTitleLayout(title, maxWidth);
   if (!layout) return null;
   const { text, fontSize, lineHeight, height, lines } = layout;
@@ -528,7 +541,49 @@ interface StarAssignment {
   delay: number;
 }
 
-function SkyStars({ sceneRef, title, phase, onFormed }: { sceneRef: RefObject<HTMLDivElement>; title: string | null; phase: TitlePhase; onFormed?: () => void }) {
+const SkyStarItem = memo(function SkyStarItem({ index, star, assignment }: {
+  index: number;
+  star: SkyStar;
+  assignment: StarAssignment | null;
+}) {
+  const hash = randomHash(index * 1.37 + 5);
+  const duration = assignment ? assignment.duration : Math.round(1450 + hash * 350);
+  const delay = assignment ? assignment.delay : Math.round(hash * 140);
+  return (
+    <span
+      className="sky-star"
+      style={
+        {
+          left: `${star.x}%`,
+          top: `${star.y}%`,
+          transform: `translate3d(${assignment ? assignment.dx.toFixed(1) : 0}px, ${assignment ? assignment.dy.toFixed(1) : 0}px, 0)`,
+          transitionDuration: `${duration}ms`,
+          transitionDelay: `${delay}ms`,
+        } as CSSProperties
+      }>
+      <span
+        className={`sky-star-dot${assignment ? " sky-star-dot--title" : ""}${assignment?.bright ? " sky-star-dot--bright" : ""}`}
+        style={
+          {
+            width: `${assignment ? assignment.size : star.size}px`,
+            height: `${assignment ? assignment.size : star.size}px`,
+            background: assignment ? assignment.color : star.color,
+            "--star-opacity": star.opacity,
+            animationDelay: assignment ? `${(0.4 + randomHash(index + 13) * 2.2).toFixed(2)}s` : `${star.delay}s`,
+            animationDuration: assignment ? `${(1.9 + randomHash(index + 27) * 1.6).toFixed(2)}s` : `${star.duration}s`,
+          } as CSSProperties
+        }
+      />
+    </span>
+  );
+});
+
+const SkyStars = memo(function SkyStars({ sceneRef, title, phase, onFormed }: {
+  sceneRef: RefObject<HTMLDivElement>;
+  title: string | null;
+  phase: TitlePhase;
+  onFormed?: () => void;
+}) {
   const [assignments, setAssignments] = useState<(StarAssignment | null)[] | null>(null);
 
   useEffect(() => {
@@ -539,6 +594,7 @@ function SkyStars({ sceneRef, title, phase, onFormed }: { sceneRef: RefObject<HT
     let alive = true;
     let lastKey = "";
     let formedTimer: number | null = null;
+    const fontsPending = typeof document !== "undefined" && document.fonts ? document.fonts.status !== "loaded" : false;
 
     const compute = () => {
       const scene = sceneRef.current;
@@ -618,9 +674,10 @@ function SkyStars({ sceneRef, title, phase, onFormed }: { sceneRef: RefObject<HT
       compute();
     };
     window.addEventListener("resize", onResize);
-    if (typeof document !== "undefined" && document.fonts?.ready) {
+    if (fontsPending && document.fonts?.ready) {
       void document.fonts.ready.then(() => {
         if (!alive) return;
+        starTitleCache.clear();
         lastKey = "";
         compute();
       });
@@ -635,44 +692,12 @@ function SkyStars({ sceneRef, title, phase, onFormed }: { sceneRef: RefObject<HT
 
   return (
     <div className="sky-stars absolute inset-0 z-[3]" aria-hidden="true">
-      {SKY_STARS.map((star, index) => {
-        const assignment = assignments ? assignments[index] : null;
-        const hash = randomHash(index * 1.37 + 5);
-        const duration = assignment ? assignment.duration : Math.round(1450 + hash * 350);
-        const delay = assignment ? assignment.delay : Math.round(hash * 140);
-        return (
-          <span
-            key={index}
-            className="sky-star"
-            style={
-              {
-                left: `${star.x}%`,
-                top: `${star.y}%`,
-                transform: `translateX(${assignment ? assignment.dx.toFixed(1) : 0}px)`,
-                translate: `0px ${assignment ? assignment.dy.toFixed(1) : 0}px`,
-                transitionDuration: `${duration}ms, ${Math.round(duration * 1.16)}ms`,
-                transitionDelay: `${delay}ms, ${delay + 35}ms`,
-              } as CSSProperties
-            }>
-            <span
-              className={`sky-star-dot${assignment ? " sky-star-dot--title" : ""}${assignment?.bright ? " sky-star-dot--bright" : ""}`}
-              style={
-                {
-                  width: `${assignment ? assignment.size : star.size}px`,
-                  height: `${assignment ? assignment.size : star.size}px`,
-                  background: assignment ? assignment.color : star.color,
-                  "--star-opacity": star.opacity,
-                  animationDelay: assignment ? `${(0.4 + randomHash(index + 13) * 2.2).toFixed(2)}s` : `${star.delay}s`,
-                  animationDuration: assignment ? `${(1.9 + randomHash(index + 27) * 1.6).toFixed(2)}s` : `${star.duration}s`,
-                } as CSSProperties
-              }
-            />
-          </span>
-        );
-      })}
+      {SKY_STARS.map((star, index) => (
+        <SkyStarItem key={index} index={index} star={star} assignment={assignments ? assignments[index] : null} />
+      ))}
     </div>
   );
-}
+});
 
 const TOWER_WINDOW_COLORS = ["#ffd166", "#f9a8d4", "#7dd3fc", "#fca5a5", "#c4b5fd"];
 const TOWER_WINDOWS = Array.from({ length: 220 }, (_, index) => {
@@ -850,8 +875,8 @@ function StarTitleName({ title, to, phase, formed }: { title: string; to: string
     // in over the finished constellation instead of flashing ahead of it.
     node.animate(
       [
-        { opacity: 0, transform: "translateY(-50%) scale(0.96)", filter: "drop-shadow(0 0 0 #000)" },
-        { opacity: 0.95, transform: "translateY(-50%) scale(1)", filter: "drop-shadow(0 0 8px #fff)" },
+        { opacity: 0, transform: "translateY(-50%) scale(0.96)" },
+        { opacity: 0.95, transform: "translateY(-50%) scale(1)" },
       ],
       { duration: 700, fill: "forwards", easing: "ease-out" },
     );
@@ -871,8 +896,8 @@ function StarTitleName({ title, to, phase, formed }: { title: string; to: string
     // instead of hanging in place while they travel home.
     node.animate(
       [
-        { opacity: from, transform: "translateY(-50%) scale(1)", filter: "drop-shadow(0 0 8px #fff)" },
-        { opacity: 0, transform: "translateY(-50%) scale(1.02)", filter: "drop-shadow(0 0 0 #000)" },
+        { opacity: from, transform: "translateY(-50%) scale(1)" },
+        { opacity: 0, transform: "translateY(-50%) scale(1.02)" },
       ],
       { duration: Math.round(TITLE_DISPERSE_MS * 0.3), fill: "both", easing: "ease-out" },
     );
@@ -901,7 +926,7 @@ function StarTitleName({ title, to, phase, formed }: { title: string; to: string
         WebkitBackgroundClip: "text",
         WebkitTextFillColor: "transparent",
         color: "transparent",
-        filter: "drop-shadow(0 0 2px #e4cbff88)",
+        filter: "drop-shadow(0 0 7px #fff)",
         opacity: 0,
         pointerEvents: phase === "forming" && formed ? "auto" : "none",
       }}>
@@ -932,11 +957,30 @@ export function HeroCityBillboard() {
   const [titlePhase, setTitlePhase] = useState<TitlePhase>("hidden");
   const [titleFormed, setTitleFormed] = useState(false);
   const markTitleFormed = useCallback(() => setTitleFormed(true), []);
+  const [playerReady, setPlayerReady] = useState(false);
+  const titleStartedRef = useRef(false);
   const [selected, setSelected] = useState(false);
   const selectedRef = useRef(false);
   selectedRef.current = selected;
   const releaseTimerRef = useRef<number | null>(null);
   const lastReleaseRef = useRef(0);
+
+  const beginTitle = useCallback(() => {
+    if (titleStartedRef.current) return;
+    titleStartedRef.current = true;
+    if (fadeInTimerRef.current) {
+      window.clearTimeout(fadeInTimerRef.current);
+      fadeInTimerRef.current = null;
+    }
+    if (!mountedRef.current) return;
+    setScreenVisible(true);
+    setTitlePhase("forming");
+  }, []);
+
+  useEffect(() => {
+    if (!trailer || !playerReady || titlePhase !== "hidden") return;
+    beginTitle();
+  }, [beginTitle, playerReady, titlePhase, trailer]);
 
   useEffect(() => {
     if (titlePhase !== "forming") setTitleFormed(false);
@@ -1011,22 +1055,21 @@ export function HeroCityBillboard() {
       hasTrailerRef.current = true;
       shownKeyRef.current = `${next.media.type}:${next.media.id}`;
       setPlaying(false);
+      setPlayerReady(false);
+      titleStartedRef.current = false;
       setTitlePhase("hidden");
       setTrailer(next);
       if (fadeInTimerRef.current) window.clearTimeout(fadeInTimerRef.current);
       fadeInTimerRef.current = window.setTimeout(() => {
         fadeInTimerRef.current = null;
-        if (mountedRef.current) {
-          setScreenVisible(true);
-          setTitlePhase("forming");
-        }
-      }, FADE_IN_DELAY_MS);
+        beginTitle();
+      }, PLAYER_READY_TIMEOUT_MS);
     } catch {
       // offline: try again on the next rotation
     } finally {
       switchingRef.current = false;
     }
-  }, [fetchNext, preloadBackdrop]);
+  }, [beginTitle, fetchNext, preloadBackdrop]);
 
   // Once the visitor is done with the trailer they chose to hear (muted it
   // again, finished it, or left fullscreen), let the stars go home, hold the
@@ -1178,6 +1221,7 @@ export function HeroCityBillboard() {
               if (!selectedRef.current) target.mute();
               else (target as YouTubePlayer & { unMute?: () => void }).unMute?.();
               if (visibleRef.current && !document.hidden) target.playVideo();
+              setPlayerReady(true);
             },
             onStateChange: (event) => {
               if (cancelled) return;

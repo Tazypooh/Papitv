@@ -794,9 +794,8 @@ input[type="range"].styled-slider.slider-progress::-ms-fill-lower {
 
 .sky-star {
   position: absolute;
-  transition-property: transform, translate;
+  transition-property: transform;
   transition-timing-function: cubic-bezier(0.35, 0.02, 0.25, 1);
-  will-change: transform, translate;
 }
 
 .sky-star-dot {
@@ -836,17 +835,14 @@ input[type="range"].styled-slider.slider-progress::-ms-fill-lower {
   0%,
   100% {
     opacity: 0.45;
-    filter: brightness(0.85);
     transform: translate(-50%, -50%) scale(0.76);
   }
   45% {
     opacity: 1;
-    filter: brightness(1.4);
     transform: translate(-50%, -50%) scale(1.18);
   }
   60% {
     opacity: 0.88;
-    filter: brightness(1);
     transform: translate(-50%, -50%) scale(1);
   }
 }
