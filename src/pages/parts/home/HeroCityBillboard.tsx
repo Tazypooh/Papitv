@@ -187,11 +187,11 @@ interface SkyStar {
 const SKY_STARS: SkyStar[] = (() => {
   const rand = seededRandom(13);
   const colors = ["#ffffff", "#ffffff", "#ffffff", "#fff4d6", "#dbeafe"];
-  return Array.from({ length: 280 }, () => ({
+  return Array.from({ length: 380 }, () => ({
     x: Number((1.5 + rand() * 97).toFixed(2)),
     y: Number((2 + rand() * 46).toFixed(2)),
-    size: Number((0.9 + rand() * 1.4).toFixed(2)),
-    opacity: Number((0.28 + rand() * 0.6).toFixed(2)),
+    size: Number((0.85 + rand() * 1.25).toFixed(2)),
+    opacity: Number((0.25 + rand() * 0.55).toFixed(2)),
     delay: Number((rand() * 4).toFixed(2)),
     duration: Number((2.8 + rand() * 3).toFixed(2)),
     color: colors[Math.floor(rand() * colors.length)],
@@ -265,28 +265,76 @@ interface StarPoint {
   color: string;
 }
 
-function wrapLines(ctx: CanvasRenderingContext2D, text: string, maxWidth: number): string[] {
+interface WrapToken {
+  text: string;
+  space: boolean;
+}
+
+// Words stay whole; breaks are allowed after hyphens. Character splitting is
+// only turned on when a title has no clean word wrap left.
+function tokenizeTitle(text: string): WrapToken[] {
   const words = text.split(/\s+/).filter(Boolean);
+  const tokens: WrapToken[] = [];
+  words.forEach((word, wordIndex) => {
+    const parts = word.match(/[^-]+-?|-/g) ?? [word];
+    parts.forEach((part, partIndex) => {
+      tokens.push({ text: part, space: wordIndex > 0 && partIndex === 0 });
+    });
+  });
+  return tokens;
+}
+
+function wrapLines(ctx: CanvasRenderingContext2D, text: string, maxWidth: number, allowSplit = true): string[] {
+  const tokens = tokenizeTitle(text);
   const lines: string[] = [];
   let current = "";
-  for (const word of words) {
-    const attempt = current ? `${current} ${word}` : word;
+  const pushCurrent = () => {
+    if (current) {
+      lines.push(current);
+      current = "";
+    }
+  };
+  for (const token of tokens) {
+    if (allowSplit && ctx.measureText(token.text).width > maxWidth) {
+      pushCurrent();
+      let chunk = "";
+      for (const char of token.text) {
+        const attempt = chunk + char;
+        if (chunk && ctx.measureText(attempt).width > maxWidth) {
+          lines.push(chunk);
+          chunk = char;
+        } else {
+          chunk = attempt;
+        }
+      }
+      current = chunk;
+      continue;
+    }
+    const attempt = current ? current + (token.space ? " " : "") + token.text : token.text;
     if (!current || ctx.measureText(attempt).width <= maxWidth) {
       current = attempt;
     } else {
       lines.push(current);
-      current = word;
+      current = token.text;
     }
   }
   if (current) lines.push(current);
   return lines;
 }
 
-function buildStarTitle(title: string, maxWidth: number): { stars: StarPoint[]; height: number } | null {
+interface TitleLayout {
+  text: string;
+  fontSize: number;
+  lineHeight: number;
+  height: number;
+  lines: string[];
+}
+
+function getTitleLayout(title: string, maxWidth: number): TitleLayout | null {
   const text = title.toUpperCase().trim();
   if (!text || maxWidth < 40) return null;
   const canvas = document.createElement("canvas");
-  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+  const ctx = canvas.getContext("2d");
   if (!ctx) return null;
 
   const narrow = maxWidth < 230;
@@ -294,25 +342,88 @@ function buildStarTitle(title: string, maxWidth: number): { stars: StarPoint[]; 
   const maxSize = narrow ? 48 : maxWidth < 460 ? 56 : 78;
   const maxHeight = narrow ? 150 : maxWidth < 460 ? 122 : 152;
   const minSize = 11;
-  let fontSize = minSize;
-  let lines: string[] = [text];
-  for (let size = maxSize; size >= minSize; size -= 2) {
-    ctx.font = `800 ${size}px "Open Sans", system-ui, sans-serif`;
-    const built = wrapLines(ctx, text, maxWidth);
-    const widest = built.reduce((max, line) => Math.max(max, ctx.measureText(line).width), 0);
-    const fits = built.length <= maxLines && widest <= maxWidth && Math.round(size * 1.16) * built.length <= maxHeight;
-    if (fits || size === minSize) {
-      fontSize = size;
-      lines = built.length > 0 ? built.slice(0, maxLines) : [text];
-      break;
-    }
-  }
+  const tokens = tokenizeTitle(text);
 
-  const lineHeight = Math.round(fontSize * 1.16);
+  const balance = (size: number, wrapped: string[]): string[] => {
+    if (wrapped.length < 2 || tokens.length <= wrapped.length) return wrapped;
+    ctx.font = `800 ${size}px "Open Sans", system-ui, sans-serif`;
+    const lineHeight = Math.round(size * 1.16);
+    const allowed = Math.min(maxLines, Math.floor(maxHeight / lineHeight));
+    let best = wrapped;
+    let bestScore = -Infinity;
+    for (let count = wrapped.length; count <= allowed; count += 1) {
+      const target = text.replace(/\s+/g, "").length / count;
+      const out: string[] = [];
+      let current = "";
+      for (const token of tokens) {
+        const attempt = current ? current + (token.space ? " " : "") + token.text : token.text;
+        const tooWide = ctx.measureText(attempt).width > maxWidth;
+        const overTarget = Boolean(current) && current.length >= target && out.length < count - 1;
+        if (current && (tooWide || overTarget)) {
+          out.push(current);
+          current = token.text;
+        } else {
+          current = attempt;
+        }
+      }
+      if (current) out.push(current);
+      if (out.length > maxLines) continue;
+      const widths = out.map((line) => ctx.measureText(line).width);
+      if (widths.some((width) => width > maxWidth)) continue;
+      const score = Math.min(...widths) - (Math.max(...widths) - Math.min(...widths)) * 0.4;
+      if (score > bestScore) {
+        bestScore = score;
+        best = out;
+      }
+    }
+    return best;
+  };
+
+  const attempt = (allowSplit: boolean): TitleLayout | null => {
+    for (let size = maxSize; size >= minSize; size -= 2) {
+      ctx.font = `800 ${size}px "Open Sans", system-ui, sans-serif`;
+      const wrapped = wrapLines(ctx, text, maxWidth, allowSplit);
+      const lineHeight = Math.round(size * 1.16);
+      if (wrapped.length > maxLines || lineHeight * wrapped.length > maxHeight) continue;
+      if (wrapped.some((line) => ctx.measureText(line).width > maxWidth)) continue;
+      // Avoid leaving a tiny hyphen fragment like "MIS-" on a line of its own
+      // when a slightly smaller size can keep the whole word together.
+      const strandedFragment = wrapped.some((line) => {
+        const trimmed = line.trim();
+        return trimmed.length <= 6 && trimmed.endsWith("-");
+      });
+      if (strandedFragment && size > minSize) continue;
+      const balanced = balance(size, wrapped);
+      const lines = balanced.length <= maxLines && lineHeight * balanced.length <= maxHeight ? balanced : wrapped;
+      return { text, fontSize: size, lineHeight, height: lineHeight * lines.length, lines };
+    }
+    return null;
+  };
+
+  const clean = attempt(false);
+  if (clean) return clean;
+  const split = attempt(true);
+  if (split) return split;
+
+  ctx.font = `800 ${minSize}px "Open Sans", system-ui, sans-serif`;
+  const fallback = wrapLines(ctx, text, maxWidth).slice(0, maxLines);
+  const lineHeight = Math.round(minSize * 1.16);
+  const lines = fallback.length ? fallback : [text];
+  return { text, fontSize: minSize, lineHeight, height: lineHeight * lines.length, lines };
+}
+
+function buildStarTitle(title: string, maxWidth: number): { stars: StarPoint[]; height: number } | null {
+  const layout = getTitleLayout(title, maxWidth);
+  if (!layout) return null;
+  const { text, fontSize, lineHeight, height, lines } = layout;
+  const narrow = maxWidth < 230;
+  const canvas = document.createElement("canvas");
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+  if (!ctx) return null;
+
   const width = Math.max(1, Math.ceil(maxWidth));
-  const height = Math.max(1, lineHeight * lines.length);
   canvas.width = width;
-  canvas.height = height;
+  canvas.height = Math.max(1, height);
   ctx.font = `800 ${fontSize}px "Open Sans", system-ui, sans-serif`;
   ctx.strokeStyle = "#ffffff";
   ctx.lineWidth = Math.max(1.7, fontSize * 0.048);
@@ -339,7 +450,9 @@ function buildStarTitle(title: string, maxWidth: number): { stars: StarPoint[]; 
     return state / 4294967296;
   };
 
-  const desired = Math.min(narrow ? 225 : maxWidth < 460 ? 235 : 260, SKY_STARS.length);
+  // Long titles get as many stars as the sky has so every letter stays countable.
+  const letterCount = text.replace(/\s+/g, "").length;
+  const desired = Math.min(Math.max(narrow ? 200 : 230, letterCount * (narrow ? 8 : 10)), narrow ? 320 : SKY_STARS.length - 8);
   const stroke = Math.max(1.7, fontSize * 0.048);
   let spacing = Math.max(1.2, mask.length / (desired * (stroke + 0.8)));
   let chosen: { x: number; y: number }[] = [];
@@ -383,7 +496,7 @@ function buildStarTitle(title: string, maxWidth: number): { stars: StarPoint[]; 
   }
   if (chosen.length === 0) return null;
 
-  const baseSize = Math.max(1.25, Math.min(2.5, fontSize * 0.034));
+  const baseSize = Math.max(1.35, Math.min(2.75, fontSize * 0.042));
   const starColors = ["#ffffff", "#ffffff", "#fff4d6", "#ffe9b8", "#dbeafe"];
   const stars: StarPoint[] = chosen.map((point) => {
     const a = rand();
@@ -441,7 +554,7 @@ function SkyStars({ sceneRef, title, phase }: { sceneRef: RefObject<HTMLDivEleme
       const bbWidth = resolve(styles.getPropertyValue("--bb-w"), 170, sceneWidth);
       const bbLeft = resolve(styles.getPropertyValue("--bb-left"), 10, sceneWidth);
       const boxLeft = bbLeft + bbWidth + 12;
-      const boxWidth = Math.max(60, sceneWidth - boxLeft - sceneWidth * 0.03);
+      const boxWidth = Math.max(60, Math.floor(sceneWidth - boxLeft - sceneWidth * 0.03));
       const key = `${sceneWidth}x${sceneHeight}:${title}`;
       if (key === lastKey) return;
       lastKey = key;
@@ -682,6 +795,87 @@ function TrailerScreen({ trailer, playerRef, hostRef, playing, visible, fadeInMs
   );
 }
 
+function StarTitleName({ title, to, phase, holdMs }: { title: string; to: string; phase: TitlePhase; holdMs: number }) {
+  const { t } = useTranslation();
+  const ref = useRef<HTMLAnchorElement>(null);
+  const [layout, setLayout] = useState<TitleLayout | null>(null);
+
+  useEffect(() => {
+    const node = ref.current;
+    if (!node) return undefined;
+    const update = () => {
+      const width = Math.floor(node.clientWidth);
+      if (!width) return;
+      setLayout(getTitleLayout(title, width));
+    };
+    update();
+    void document.fonts.ready.then(() => {
+      if (node.isConnected) update();
+    });
+    window.addEventListener("resize", update);
+    return () => window.removeEventListener("resize", update);
+  }, [title]);
+
+  useEffect(() => {
+    const node = ref.current;
+    if (!node) return;
+    node.getAnimations().forEach((animation) => animation.cancel());
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      node.style.opacity = phase === "forming" ? "0.95" : "0";
+      return;
+    }
+    const formOffset = Math.min(0.5, TITLE_FORM_MS / holdMs);
+    node.animate(
+      phase === "forming"
+        ? [
+            { opacity: 0, transform: "translateY(-50%) scale(0.88)", filter: "drop-shadow(0 0 0 #000)" },
+            { opacity: 0.95, transform: "translateY(-50%) scale(1)", filter: "drop-shadow(0 0 10px #fff)", offset: formOffset },
+            { opacity: 0.95, transform: "translateY(-50%) scale(1)", filter: "drop-shadow(0 0 7px #fff)", offset: 1 },
+          ]
+        : [
+            { opacity: 0.95, transform: "translateY(-50%) scale(1)", filter: "drop-shadow(0 0 10px #fff)" },
+            { opacity: 0, transform: "translateY(-50%) scale(0.96)", filter: "drop-shadow(0 0 2px #e4cbff88)" },
+          ],
+      {
+        duration: phase === "forming" ? holdMs : TITLE_DISPERSE_MS,
+        fill: "both",
+        easing: "ease-in-out",
+      },
+    );
+  }, [phase, holdMs]);
+
+  const step = layout ? Math.max(2, Math.min(5, layout.fontSize / 12)) : 3;
+  return (
+    <Link
+      ref={ref}
+      to={to}
+      aria-label={t("home.hero.trendingNow", { title })}
+      className="sky-name tabbable absolute z-[3] text-center font-extrabold uppercase"
+      style={{
+        left: "calc(var(--bb-left) + var(--bb-w) + 12px)",
+        right: "3%",
+        top: "41%",
+        transform: "translateY(-50%)",
+        height: layout ? `${layout.height}px` : undefined,
+        fontSize: layout ? `${layout.fontSize}px` : undefined,
+        lineHeight: layout ? `${layout.lineHeight}px` : 1.16,
+        whiteSpace: "pre-line",
+        backgroundImage:
+          "radial-gradient(circle, #fff 0%, #fff3ca 36%, transparent 56%), radial-gradient(circle, #d4edff 0%, transparent 42%)",
+        backgroundSize: `${step}px ${step}px, ${step * 2.5}px ${step * 2.5}px`,
+        backgroundClip: "text",
+        WebkitBackgroundClip: "text",
+        WebkitTextFillColor: "transparent",
+        color: "transparent",
+        filter: "drop-shadow(0 0 2px #e4cbff88)",
+        opacity: 0,
+        pointerEvents: phase === "forming" ? "auto" : "none",
+      }}>
+      {layout ? layout.lines.join("\n") : title}
+    </Link>
+  );
+}
+
 export function HeroCityBillboard() {
   const sceneRef = useRef<HTMLDivElement>(null);
   const hostRef = useRef<HTMLDivElement>(null);
@@ -896,20 +1090,22 @@ export function HeroCityBillboard() {
     let cancelled = false;
     let showTimer: number | null = null;
     const nudgeTimers: number[] = [];
+    const nameLength = trailer.title.replace(/\s+/g, "").length;
+    const extraHold = Math.min(3500, Math.max(0, (nameLength - 28) * 140));
     const titleTimer = window.setTimeout(() => {
       if (!cancelled && !selectedRef.current) {
         setTitlePhase("returning");
         setScreenVisible(false);
       }
-    }, TITLE_FORM_MS + TITLE_HOLD_MS);
+    }, TITLE_FORM_MS + TITLE_HOLD_MS + extraHold);
     const prefetchTimer = window.setTimeout(() => {
       if (!cancelled) void prefetchNext();
-    }, ROTATE_MS - PREFETCH_LEAD_MS);
+    }, ROTATE_MS + extraHold - PREFETCH_LEAD_MS);
     const rotateTimer = window.setTimeout(() => {
       if (!cancelled && !selectedRef.current && performance.now() - lastReleaseRef.current > TITLE_DISPERSE_MS + BOARD_BLACK_MS) {
         void advance();
       }
-    }, ROTATE_MS);
+    }, ROTATE_MS + extraHold);
 
     const startPlayer = async () => {
       try {
@@ -997,46 +1193,14 @@ export function HeroCityBillboard() {
       <Skyline buildings={FAR_BUILDINGS} base={200} fill="#2a1a45" windowOpacity={0.55} className="absolute inset-x-0 bottom-0 h-[62%] w-full" />
 
       <SkyStars sceneRef={sceneRef} title={trailer?.title ?? null} phase={titlePhase} />
-      {trailer && titlePhase === "forming" && (
-        <Link key={trailer.youtubeKey} to={`/title/${encodeURIComponent(mediaItemToId(trailer.media))}`}
-          className="sky-name tabbable pointer-events-auto absolute z-[3] text-center font-extrabold uppercase"
-          style={{ left: 'calc(var(--bb-left) + var(--bb-w) + 12px)', right: '3%', top: '41%', transform: 'translateY(-50%)', lineHeight: 1.16, overflowWrap: 'anywhere' }}
-          ref={(node) => {
-            if (!node || node.dataset.fitted) return;
-            node.dataset.fitted = 'true';
-            const fit = () => {
-              const w = node.clientWidth;
-              const narrow = w < 230;
-              node.style.overflowWrap = 'normal';
-              for (let size = narrow ? 48 : w < 460 ? 56 : 78; size >= 10; size -= 2) {
-                const h = Math.round(size * 1.16);
-                node.style.fontSize = `${size}px`;
-                node.style.lineHeight = `${h}px`;
-                if (node.scrollWidth <= w && node.scrollHeight <= Math.min(h * (narrow ? 4 : 2), narrow ? 150 : w < 460 ? 122 : 152)) break;
-              }
-              node.style.overflowWrap = 'anywhere';
-            };
-            fit();
-            void document.fonts.ready.then(() => { if (node.isConnected) fit(); });
-            const step = Math.max(2, Math.min(5, parseFloat(node.style.fontSize) / 12));
-            node.style.backgroundImage = `radial-gradient(circle, #fff 0%, #fff3ca 36%, transparent 56%), radial-gradient(circle, #d4edff 0%, transparent 42%)`;
-            node.style.backgroundSize = `${step}px ${step}px, ${step * 2.5}px ${step * 2.5}px`;
-            node.style.backgroundClip = 'text';
-            node.style.setProperty('-webkit-background-clip', 'text');
-            node.style.color = 'transparent';
-            node.style.filter = 'drop-shadow(0 0 2px #e4cbff88)';
-            if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-              node.animate(
-                [
-                  { opacity: 0, transform: 'translateY(-50%) scale(.88)', filter: 'drop-shadow(0 0 0 #000)' },
-                  { opacity: .95, transform: 'translateY(-50%) scale(1)', filter: 'drop-shadow(0 0 10px #fff)' },
-                  { opacity: .95, transform: 'translateY(-50%) scale(1)', filter: 'drop-shadow(0 0 10px #fff)', offset: .77 },
-                  { opacity: 0, transform: 'translateY(-50%) scale(.96)', filter: 'drop-shadow(0 0 2px #e4cbff88)' },
-                ],
-                { duration: TITLE_FORM_MS + TITLE_HOLD_MS + TITLE_DISPERSE_MS, fill: 'both', easing: 'ease-in-out' },
-              );
-            }
-          }}>{trailer.title}</Link>
+      {trailer && titlePhase !== "hidden" && (
+        <StarTitleName
+          key={trailer.youtubeKey}
+          title={trailer.title}
+          to={`/title/${encodeURIComponent(mediaItemToId(trailer.media))}`}
+          phase={titlePhase}
+          holdMs={TITLE_FORM_MS + TITLE_HOLD_MS + Math.min(3500, Math.max(0, (trailer.title.replace(/\s+/g, "").length - 28) * 140))}
+        />
       )}
 
       <div className="billboard-column">
