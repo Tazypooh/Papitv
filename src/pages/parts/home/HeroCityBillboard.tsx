@@ -22,10 +22,10 @@ const ROTATE_MS = TITLE_FORM_MS + TITLE_HOLD_MS + TITLE_DISPERSE_MS + BOARD_BLAC
 const PREFETCH_LEAD_MS = 3000;
 const NEXT_RETRY_MS = 6000;
 const VIDEO_SHOW_DELAY_MS = 250;
-// The title waits for the player to finish mounting (or this cap) before the
-// stars take off, so the iframe never stutters their flight.
+// Let the title wait for the trailer to actually start playing (or this cap)
+// before the stars take off, so video startup never shares a frame with them.
 const PLAYER_START_DELAY_MS = 60;
-const PLAYER_READY_TIMEOUT_MS = 900;
+const TITLE_START_TIMEOUT_MS = 1400;
 const PLAYER_SETTLE_MS = 150;
 const FADE_OUT_MS = 480;
 const FADE_IN_MS = 1200;
@@ -712,6 +712,19 @@ const SkyStars = memo(function SkyStars({ sceneRef, title, phase, onFormed }: {
     const haloRadii = new Float32Array(count);
     const haloAlphas = new Float32Array(count);
     const colors: string[] = new Array(count);
+    const glowSprite = document.createElement("canvas");
+    glowSprite.width = 64;
+    glowSprite.height = 64;
+    const glowCtx = glowSprite.getContext("2d");
+    const glowReady = Boolean(glowCtx);
+    if (glowCtx) {
+      const glowGradient = glowCtx.createRadialGradient(32, 32, 0, 32, 32, 32);
+      glowGradient.addColorStop(0, "rgba(255,246,222,0.95)");
+      glowGradient.addColorStop(0.32, "rgba(255,246,222,0.38)");
+      glowGradient.addColorStop(1, "rgba(255,246,222,0)");
+      glowCtx.fillStyle = glowGradient;
+      glowCtx.fillRect(0, 0, 64, 64);
+    }
     const TAU = Math.PI * 2;
     let cssW = 0;
     let cssH = 0;
@@ -818,20 +831,30 @@ const SkyStars = memo(function SkyStars({ sceneRef, title, phase, onFormed }: {
         colors[i] = color;
         if (glow) {
           haloRadii[i] = radius * (bright ? 3.4 : 2.4);
-          haloAlphas[i] = alpha * (bright ? 0.5 : 0.28);
+          haloAlphas[i] = alpha * (bright ? 0.7 : 0.45);
         } else {
           haloRadii[i] = 0;
           haloAlphas[i] = 0;
         }
       }
 
-      for (let i = 0; i < count; i += 1) {
-        if (haloRadii[i] <= 0) continue;
-        ctx.globalAlpha = haloAlphas[i];
-        ctx.fillStyle = colors[i];
-        ctx.beginPath();
-        ctx.arc(xs[i], ys[i], haloRadii[i], 0, TAU);
-        ctx.fill();
+      if (glowReady) {
+        for (let i = 0; i < count; i += 1) {
+          const hr = haloRadii[i];
+          if (hr <= 0) continue;
+          ctx.globalAlpha = haloAlphas[i];
+          ctx.drawImage(glowSprite, xs[i] - hr, ys[i] - hr, hr * 2, hr * 2);
+        }
+      } else {
+        for (let i = 0; i < count; i += 1) {
+          const hr = haloRadii[i];
+          if (hr <= 0) continue;
+          ctx.globalAlpha = haloAlphas[i];
+          ctx.fillStyle = colors[i];
+          ctx.beginPath();
+          ctx.arc(xs[i], ys[i], hr, 0, TAU);
+          ctx.fill();
+        }
       }
       for (let i = 0; i < count; i += 1) {
         ctx.globalAlpha = alphas[i];
@@ -984,9 +1007,10 @@ function TrailerScreen({ trailer, playerRef, hostRef, playing, visible, fadeInMs
     <div style={{border:'3px solid #625676',borderRadius:5,padding:4,background:'#110d20',boxShadow:'inset 0 1px #eee4ff, 4px 5px 0 #23182e,0 8px 30px #a43c9366'}} className="relative w-full">
       <div className="relative aspect-video w-full">
         <div ref={frame} className="pointer-events-auto flex items-center justify-center bg-black" style={{position:wide?'fixed':'absolute',inset:0,zIndex:wide?9999:1,touchAction:'manipulation'}}>
-          <div className="billboard-screen pointer-events-none relative aspect-video overflow-hidden" style={{width:wide?'min(100vw, 177.77dvh)':'100%',opacity:visible?1:0,transition:`opacity ${visible?fadeInMs:FADE_OUT_MS}ms ease-in-out`}}>
+          <div className="billboard-screen pointer-events-none relative aspect-video overflow-hidden" style={{width:wide?'min(100vw, 177.77dvh)':'100%'}}>
             {trailer.backdrop && <div className="absolute inset-0 bg-cover bg-center" style={{backgroundImage:`url(${trailer.backdrop})`}} />}
             <div ref={hostRef} className="billboard-player-host absolute inset-0 transition-opacity duration-500" style={{opacity:playing?1:0}} />
+            <div className="pointer-events-none absolute inset-0 bg-black" style={{opacity:visible?0:1,transition:`opacity ${visible?fadeInMs:FADE_OUT_MS}ms ease-in-out`}} aria-hidden="true" />
           </div>
           <button type="button" onClick={tap} disabled={!visible} className="absolute inset-0 h-full w-full select-none" style={{touchAction:'manipulation'}} aria-label={`${audible?'Mute':'Unmute'} trailer: ${trailer.title}`} title={audible ? "Tap to mute and continue · Double-tap for fullscreen" : "Tap for sound · Double-tap for fullscreen"}>
             <span className="absolute bottom-2 left-2 rounded-full bg-black/70 px-2 py-1 text-xs text-white">{!playing?'Play':audible?'Mute':'Unmute'}</span>
@@ -1116,7 +1140,6 @@ export function HeroCityBillboard() {
   const [titlePhase, setTitlePhase] = useState<TitlePhase>("hidden");
   const [titleFormed, setTitleFormed] = useState(false);
   const markTitleFormed = useCallback(() => setTitleFormed(true), []);
-  const [playerReady, setPlayerReady] = useState(false);
   const titleStartedRef = useRef(false);
   const [selected, setSelected] = useState(false);
   const selectedRef = useRef(false);
@@ -1137,10 +1160,10 @@ export function HeroCityBillboard() {
   }, []);
 
   useEffect(() => {
-    if (!trailer || !playerReady || titlePhase !== "hidden") return undefined;
+    if (!trailer || !playing || titlePhase !== "hidden") return undefined;
     const timer = window.setTimeout(() => beginTitle(), PLAYER_SETTLE_MS);
     return () => window.clearTimeout(timer);
-  }, [beginTitle, playerReady, titlePhase, trailer]);
+  }, [beginTitle, playing, titlePhase, trailer]);
 
   useEffect(() => {
     if (titlePhase !== "forming") setTitleFormed(false);
@@ -1209,7 +1232,6 @@ export function HeroCityBillboard() {
       preloadBackdrop(next.backdrop);
       shownKeyRef.current = `${next.media.type}:${next.media.id}`;
       setPlaying(false);
-      setPlayerReady(false);
       titleStartedRef.current = false;
       setTitlePhase("hidden");
       setScreenVisible(false);
@@ -1218,7 +1240,7 @@ export function HeroCityBillboard() {
       fadeInTimerRef.current = window.setTimeout(() => {
         fadeInTimerRef.current = null;
         beginTitle();
-      }, PLAYER_READY_TIMEOUT_MS);
+      }, TITLE_START_TIMEOUT_MS);
     } catch {
       // offline: try again on the next rotation
     } finally {
@@ -1376,7 +1398,6 @@ export function HeroCityBillboard() {
               if (!selectedRef.current) target.mute();
               else (target as YouTubePlayer & { unMute?: () => void }).unMute?.();
               if (visibleRef.current && !document.hidden) target.playVideo();
-              setPlayerReady(true);
             },
             onStateChange: (event) => {
               if (cancelled) return;
