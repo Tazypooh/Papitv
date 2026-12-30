@@ -824,12 +824,16 @@ function StarTitleName({ title, to, phase, holdMs }: { title: string; to: string
       node.style.opacity = phase === "forming" ? "0.95" : "0";
       return;
     }
-    const formOffset = Math.min(0.5, TITLE_FORM_MS / holdMs);
+    // Keep the readable name hidden until the stars have finished spelling it
+    // out, then fade it in softly instead of flashing ahead of them.
+    const revealAt = Math.min(0.65, (TITLE_FORM_MS + 800) / holdMs);
+    const revealEnd = Math.min(0.9, revealAt + 700 / holdMs);
     node.animate(
       phase === "forming"
         ? [
-            { opacity: 0, transform: "translateY(-50%) scale(0.88)", filter: "drop-shadow(0 0 0 #000)" },
-            { opacity: 0.95, transform: "translateY(-50%) scale(1)", filter: "drop-shadow(0 0 10px #fff)", offset: formOffset },
+            { opacity: 0, transform: "translateY(-50%) scale(0.96)", filter: "drop-shadow(0 0 0 #000)" },
+            { opacity: 0, transform: "translateY(-50%) scale(0.96)", filter: "drop-shadow(0 0 0 #000)", offset: revealAt },
+            { opacity: 0.95, transform: "translateY(-50%) scale(1)", filter: "drop-shadow(0 0 8px #fff)", offset: revealEnd },
             { opacity: 0.95, transform: "translateY(-50%) scale(1)", filter: "drop-shadow(0 0 7px #fff)", offset: 1 },
           ]
         : [
