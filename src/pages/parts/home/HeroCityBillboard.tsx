@@ -528,7 +528,7 @@ interface StarAssignment {
   delay: number;
 }
 
-function SkyStars({ sceneRef, title, phase }: { sceneRef: RefObject<HTMLDivElement>; title: string | null; phase: TitlePhase }) {
+function SkyStars({ sceneRef, title, phase, onFormed }: { sceneRef: RefObject<HTMLDivElement>; title: string | null; phase: TitlePhase; onFormed?: () => void }) {
   const [assignments, setAssignments] = useState<(StarAssignment | null)[] | null>(null);
 
   useEffect(() => {
@@ -538,6 +538,7 @@ function SkyStars({ sceneRef, title, phase }: { sceneRef: RefObject<HTMLDivEleme
     }
     let alive = true;
     let lastKey = "";
+    let formedTimer: number | null = null;
 
     const compute = () => {
       const scene = sceneRef.current;
@@ -561,6 +562,10 @@ function SkyStars({ sceneRef, title, phase }: { sceneRef: RefObject<HTMLDivEleme
 
       const built = buildStarTitle(title, boxWidth);
       if (!built) {
+        if (formedTimer) {
+          window.clearTimeout(formedTimer);
+          formedTimer = null;
+        }
         setAssignments(null);
         return;
       }
@@ -590,7 +595,20 @@ function SkyStars({ sceneRef, title, phase }: { sceneRef: RefObject<HTMLDivEleme
           delay: Math.round(randomHash(starIndex + 3) * 280 + Math.min(120, distance * 0.1)),
         };
       }
-      if (alive) setAssignments(next);
+      if (alive) {
+        setAssignments(next);
+        // The readable name waits for the last star to land before it appears,
+        // so the word never flashes ahead of the constellation.
+        let settleMs = 0;
+        for (const spot of next) {
+          if (spot) settleMs = Math.max(settleMs, spot.delay + spot.duration);
+        }
+        if (formedTimer) window.clearTimeout(formedTimer);
+        formedTimer = window.setTimeout(() => {
+          formedTimer = null;
+          if (alive) onFormed?.();
+        }, settleMs + 90);
+      }
     };
 
     compute();
@@ -610,9 +628,10 @@ function SkyStars({ sceneRef, title, phase }: { sceneRef: RefObject<HTMLDivEleme
     return () => {
       alive = false;
       cancelAnimationFrame(raf);
+      if (formedTimer) window.clearTimeout(formedTimer);
       window.removeEventListener("resize", onResize);
     };
-  }, [sceneRef, phase, title]);
+  }, [onFormed, sceneRef, phase, title]);
 
   return (
     <div className="sky-stars absolute inset-0 z-[3]" aria-hidden="true">
@@ -795,7 +814,7 @@ function TrailerScreen({ trailer, playerRef, hostRef, playing, visible, fadeInMs
   );
 }
 
-function StarTitleName({ title, to, phase, holdMs }: { title: string; to: string; phase: TitlePhase; holdMs: number }) {
+function StarTitleName({ title, to, phase, formed }: { title: string; to: string; phase: TitlePhase; formed: boolean }) {
   const { t } = useTranslation();
   const ref = useRef<HTMLAnchorElement>(null);
   const [layout, setLayout] = useState<TitleLayout | null>(null);
@@ -817,36 +836,47 @@ function StarTitleName({ title, to, phase, holdMs }: { title: string; to: string
   }, [title]);
 
   useEffect(() => {
+    if (phase !== "forming") return;
     const node = ref.current;
     if (!node) return;
     node.getAnimations().forEach((animation) => animation.cancel());
+    node.style.opacity = "0";
+    if (!formed) return;
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      node.style.opacity = phase === "forming" ? "0.95" : "0";
+      node.style.opacity = "0.95";
       return;
     }
-    // Keep the readable name hidden until the stars have finished spelling it
-    // out, then fade it in softly instead of flashing ahead of them.
-    const revealAt = Math.min(0.65, (TITLE_FORM_MS + 800) / holdMs);
-    const revealEnd = Math.min(0.9, revealAt + 700 / holdMs);
+    // The readable name only appears after the last star has landed, settling
+    // in over the finished constellation instead of flashing ahead of it.
     node.animate(
-      phase === "forming"
-        ? [
-            { opacity: 0, transform: "translateY(-50%) scale(0.96)", filter: "drop-shadow(0 0 0 #000)" },
-            { opacity: 0, transform: "translateY(-50%) scale(0.96)", filter: "drop-shadow(0 0 0 #000)", offset: revealAt },
-            { opacity: 0.95, transform: "translateY(-50%) scale(1)", filter: "drop-shadow(0 0 8px #fff)", offset: revealEnd },
-            { opacity: 0.95, transform: "translateY(-50%) scale(1)", filter: "drop-shadow(0 0 7px #fff)", offset: 1 },
-          ]
-        : [
-            { opacity: 0.95, transform: "translateY(-50%) scale(1)", filter: "drop-shadow(0 0 10px #fff)" },
-            { opacity: 0, transform: "translateY(-50%) scale(0.96)", filter: "drop-shadow(0 0 2px #e4cbff88)" },
-          ],
-      {
-        duration: phase === "forming" ? holdMs : TITLE_DISPERSE_MS,
-        fill: "both",
-        easing: "ease-in-out",
-      },
+      [
+        { opacity: 0, transform: "translateY(-50%) scale(0.96)", filter: "drop-shadow(0 0 0 #000)" },
+        { opacity: 0.95, transform: "translateY(-50%) scale(1)", filter: "drop-shadow(0 0 8px #fff)" },
+      ],
+      { duration: 700, fill: "forwards", easing: "ease-out" },
     );
-  }, [phase, holdMs]);
+  }, [formed, phase, title]);
+
+  useEffect(() => {
+    if (phase !== "returning") return;
+    const node = ref.current;
+    if (!node) return;
+    const computed = Number.parseFloat(window.getComputedStyle(node).opacity);
+    const from = Number.isFinite(computed) ? computed : 0.95;
+    node.getAnimations().forEach((animation) => animation.cancel());
+    node.style.opacity = "0";
+    if (!(from > 0.01)) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    // The word lets go as soon as the stars set off, so it leaves with them
+    // instead of hanging in place while they travel home.
+    node.animate(
+      [
+        { opacity: from, transform: "translateY(-50%) scale(1)", filter: "drop-shadow(0 0 8px #fff)" },
+        { opacity: 0, transform: "translateY(-50%) scale(1.02)", filter: "drop-shadow(0 0 0 #000)" },
+      ],
+      { duration: Math.round(TITLE_DISPERSE_MS * 0.3), fill: "both", easing: "ease-out" },
+    );
+  }, [phase]);
 
   const step = layout ? Math.max(2, Math.min(5, layout.fontSize / 12)) : 3;
   return (
@@ -873,7 +903,7 @@ function StarTitleName({ title, to, phase, holdMs }: { title: string; to: string
         color: "transparent",
         filter: "drop-shadow(0 0 2px #e4cbff88)",
         opacity: 0,
-        pointerEvents: phase === "forming" ? "auto" : "none",
+        pointerEvents: phase === "forming" && formed ? "auto" : "none",
       }}>
       {layout ? layout.lines.join("\n") : title}
     </Link>
@@ -900,11 +930,17 @@ export function HeroCityBillboard() {
   const [playing, setPlaying] = useState(false);
   const [screenVisible, setScreenVisible] = useState(false);
   const [titlePhase, setTitlePhase] = useState<TitlePhase>("hidden");
+  const [titleFormed, setTitleFormed] = useState(false);
+  const markTitleFormed = useCallback(() => setTitleFormed(true), []);
   const [selected, setSelected] = useState(false);
   const selectedRef = useRef(false);
   selectedRef.current = selected;
   const releaseTimerRef = useRef<number | null>(null);
   const lastReleaseRef = useRef(0);
+
+  useEffect(() => {
+    if (titlePhase !== "forming") setTitleFormed(false);
+  }, [titlePhase]);
 
   const preloadBackdrop = useCallback((url?: string) => {
     if (!url) return;
@@ -975,6 +1011,7 @@ export function HeroCityBillboard() {
       hasTrailerRef.current = true;
       shownKeyRef.current = `${next.media.type}:${next.media.id}`;
       setPlaying(false);
+      setTitlePhase("hidden");
       setTrailer(next);
       if (fadeInTimerRef.current) window.clearTimeout(fadeInTimerRef.current);
       fadeInTimerRef.current = window.setTimeout(() => {
@@ -1196,14 +1233,14 @@ export function HeroCityBillboard() {
 
       <Skyline buildings={FAR_BUILDINGS} base={200} fill="#2a1a45" windowOpacity={0.55} className="absolute inset-x-0 bottom-0 h-[62%] w-full" />
 
-      <SkyStars sceneRef={sceneRef} title={trailer?.title ?? null} phase={titlePhase} />
+      <SkyStars sceneRef={sceneRef} title={trailer?.title ?? null} phase={titlePhase} onFormed={markTitleFormed} />
       {trailer && titlePhase !== "hidden" && (
         <StarTitleName
           key={trailer.youtubeKey}
           title={trailer.title}
           to={`/title/${encodeURIComponent(mediaItemToId(trailer.media))}`}
           phase={titlePhase}
-          holdMs={TITLE_FORM_MS + TITLE_HOLD_MS + Math.min(3500, Math.max(0, (trailer.title.replace(/\s+/g, "").length - 28) * 140))}
+          formed={titleFormed}
         />
       )}
 
