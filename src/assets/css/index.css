@@ -810,7 +810,6 @@ input[type="range"].styled-slider.slider-progress::-ms-fill-lower {
 
 .sky-star-dot--title {
   box-shadow: 0 0 3px 1px rgba(255, 246, 222, 0.6);
-  animation: constellation-glisten 2.4s ease-in-out infinite;
 }
 
 .sky-star-dot--bright {
@@ -846,6 +845,7 @@ input[type="range"].styled-slider.slider-progress::-ms-fill-lower {
     transform: translate(-50%, -50%) scale(1);
   }
 }
+
 
 .hero-city::after {
   position: absolute;

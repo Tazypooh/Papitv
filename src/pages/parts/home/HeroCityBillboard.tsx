@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useRef, useState } from "react";
-import type { CSSProperties, RefObject } from "react";
+import type { RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 
@@ -26,6 +26,7 @@ const VIDEO_SHOW_DELAY_MS = 250;
 // stars take off, so the iframe never stutters their flight.
 const PLAYER_START_DELAY_MS = 60;
 const PLAYER_READY_TIMEOUT_MS = 900;
+const PLAYER_SETTLE_MS = 150;
 const FADE_OUT_MS = 480;
 const FADE_IN_MS = 1200;
 const SEEN_LIMIT = 16;
@@ -541,42 +542,41 @@ interface StarAssignment {
   delay: number;
 }
 
-const SkyStarItem = memo(function SkyStarItem({ index, star, assignment }: {
-  index: number;
-  star: SkyStar;
-  assignment: StarAssignment | null;
-}) {
-  const hash = randomHash(index * 1.37 + 5);
-  const duration = assignment ? assignment.duration : Math.round(1450 + hash * 350);
-  const delay = assignment ? assignment.delay : Math.round(hash * 140);
-  return (
-    <span
-      className="sky-star"
-      style={
-        {
-          left: `${star.x}%`,
-          top: `${star.y}%`,
-          transform: `translate3d(${assignment ? assignment.dx.toFixed(1) : 0}px, ${assignment ? assignment.dy.toFixed(1) : 0}px, 0)`,
-          transitionDuration: `${duration}ms`,
-          transitionDelay: `${delay}ms`,
-        } as CSSProperties
-      }>
-      <span
-        className={`sky-star-dot${assignment ? " sky-star-dot--title" : ""}${assignment?.bright ? " sky-star-dot--bright" : ""}`}
-        style={
-          {
-            width: `${assignment ? assignment.size : star.size}px`,
-            height: `${assignment ? assignment.size : star.size}px`,
-            background: assignment ? assignment.color : star.color,
-            "--star-opacity": star.opacity,
-            animationDelay: assignment ? `${(0.4 + randomHash(index + 13) * 2.2).toFixed(2)}s` : `${star.delay}s`,
-            animationDuration: assignment ? `${(1.9 + randomHash(index + 27) * 1.6).toFixed(2)}s` : `${star.duration}s`,
-          } as CSSProperties
-        }
-      />
-    </span>
-  );
-});
+const STAR_EASE_STEPS = 48;
+const STAR_EASE_TABLE = (() => {
+  const curve = (t: number, p1: number, p2: number) => {
+    const mt = 1 - t;
+    return 3 * mt * mt * t * p1 + 3 * mt * t * t * p2 + t * t * t;
+  };
+  const sample = (x: number) => {
+    let lo = 0;
+    let hi = 1;
+    for (let i = 0; i < 20; i += 1) {
+      const mid = (lo + hi) / 2;
+      if (curve(mid, 0.35, 0.25) < x) lo = mid;
+      else hi = mid;
+    }
+    return curve((lo + hi) / 2, 0.02, 1);
+  };
+  const table = new Float32Array(STAR_EASE_STEPS + 1);
+  for (let i = 0; i <= STAR_EASE_STEPS; i += 1) table[i] = sample(i / STAR_EASE_STEPS);
+  return table;
+})();
+
+function starEase(p: number): number {
+  if (p <= 0) return 0;
+  if (p >= 1) return 1;
+  const f = p * STAR_EASE_STEPS;
+  const i = Math.floor(f);
+  return STAR_EASE_TABLE[i] + (STAR_EASE_TABLE[i + 1] - STAR_EASE_TABLE[i]) * (f - i);
+}
+
+interface PreparedStarTitle {
+  key: string;
+  title: string;
+  assignments: (StarAssignment | null)[];
+  settleMs: number;
+}
 
 const SkyStars = memo(function SkyStars({ sceneRef, title, phase, onFormed }: {
   sceneRef: RefObject<HTMLDivElement>;
@@ -584,24 +584,31 @@ const SkyStars = memo(function SkyStars({ sceneRef, title, phase, onFormed }: {
   phase: TitlePhase;
   onFormed?: () => void;
 }) {
-  const [assignments, setAssignments] = useState<(StarAssignment | null)[] | null>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const phaseRef = useRef<TitlePhase>(phase);
+  phaseRef.current = phase;
+  const titleRef = useRef<string | null>(title);
+  titleRef.current = title;
+  const preparedRef = useRef<PreparedStarTitle | null>(null);
+  const [armed, setArmed] = useState<{ title: string; settleMs: number } | null>(null);
 
   useEffect(() => {
-    if (!title || phase !== "forming") {
-      setAssignments(null);
+    if (!title) {
+      preparedRef.current = null;
+      setArmed(null);
       return undefined;
     }
+    if (phase === "returning") return undefined;
+    const scene = sceneRef.current;
+    if (!scene) return undefined;
     let alive = true;
-    let lastKey = "";
-    let formedTimer: number | null = null;
-    const fontsPending = typeof document !== "undefined" && document.fonts ? document.fonts.status !== "loaded" : false;
 
-    const compute = () => {
-      const scene = sceneRef.current;
-      if (!scene) return;
+    const build = (force = false) => {
       const sceneWidth = scene.clientWidth;
       const sceneHeight = scene.clientHeight;
       if (sceneWidth < 80 || sceneHeight < 80) return;
+      const key = `${sceneWidth}x${sceneHeight}:${title}`;
+      if (!force && preparedRef.current?.key === key) return;
       const styles = window.getComputedStyle(scene);
       const resolve = (raw: string, fallback: number, base: number) => {
         const value = parseFloat(raw);
@@ -612,17 +619,11 @@ const SkyStars = memo(function SkyStars({ sceneRef, title, phase, onFormed }: {
       const bbLeft = resolve(styles.getPropertyValue("--bb-left"), 10, sceneWidth);
       const boxLeft = bbLeft + bbWidth + 12;
       const boxWidth = Math.max(60, Math.floor(sceneWidth - boxLeft - sceneWidth * 0.03));
-      const key = `${sceneWidth}x${sceneHeight}:${title}`;
-      if (key === lastKey) return;
-      lastKey = key;
 
       const built = buildStarTitle(title, boxWidth);
       if (!built) {
-        if (formedTimer) {
-          window.clearTimeout(formedTimer);
-          formedTimer = null;
-        }
-        setAssignments(null);
+        preparedRef.current = null;
+        if (alive) setArmed(null);
         return;
       }
       const boxTop = sceneHeight * 0.41 - built.height / 2;
@@ -651,51 +652,210 @@ const SkyStars = memo(function SkyStars({ sceneRef, title, phase, onFormed }: {
           delay: Math.round(randomHash(starIndex + 3) * 280 + Math.min(120, distance * 0.1)),
         };
       }
-      if (alive) {
-        setAssignments(next);
-        // The readable name waits for the last star to land before it appears,
-        // so the word never flashes ahead of the constellation.
-        let settleMs = 0;
-        for (const spot of next) {
-          if (spot) settleMs = Math.max(settleMs, spot.delay + spot.duration);
-        }
-        if (formedTimer) window.clearTimeout(formedTimer);
-        formedTimer = window.setTimeout(() => {
-          formedTimer = null;
-          if (alive) onFormed?.();
-        }, settleMs + 90);
+      let settleMs = 0;
+      for (const spot of next) {
+        if (spot) settleMs = Math.max(settleMs, spot.delay + spot.duration);
       }
+      const result: PreparedStarTitle = { key, title, assignments: next, settleMs };
+      preparedRef.current = result;
+      if (alive) setArmed({ title, settleMs });
     };
 
-    compute();
-    const raf = requestAnimationFrame(compute);
-    const onResize = () => {
-      lastKey = "";
-      compute();
-    };
+    // Build the constellation during the hidden black beat so the forming
+    // frame only flips the phase and starts the canvas motion.
+    build();
+    const onResize = () => build(true);
     window.addEventListener("resize", onResize);
+    const fontsPending = typeof document !== "undefined" && document.fonts ? document.fonts.status !== "loaded" : false;
     if (fontsPending && document.fonts?.ready) {
       void document.fonts.ready.then(() => {
         if (!alive) return;
         starTitleCache.clear();
-        lastKey = "";
-        compute();
+        build(true);
       });
     }
     return () => {
       alive = false;
-      cancelAnimationFrame(raf);
-      if (formedTimer) window.clearTimeout(formedTimer);
       window.removeEventListener("resize", onResize);
     };
-  }, [onFormed, sceneRef, phase, title]);
+  }, [phase, sceneRef, title]);
+
+  useEffect(() => {
+    if (phase !== "forming" || !armed || armed.title !== title) return undefined;
+    const formedTimer = window.setTimeout(() => onFormed?.(), armed.settleMs + 90);
+    return () => window.clearTimeout(formedTimer);
+  }, [armed, onFormed, phase, title]);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return undefined;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return undefined;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const count = SKY_STARS.length;
+    const lastX = new Float32Array(count);
+    const lastY = new Float32Array(count);
+    const fromX = new Float32Array(count);
+    const fromY = new Float32Array(count);
+    const returnDur = new Float32Array(count);
+    const returnDel = new Float32Array(count);
+    for (let i = 0; i < count; i += 1) {
+      const hash = randomHash(i * 1.37 + 5);
+      returnDur[i] = Math.round(1450 + hash * 350);
+      returnDel[i] = Math.round(hash * 140);
+    }
+    const xs = new Float32Array(count);
+    const ys = new Float32Array(count);
+    const radii = new Float32Array(count);
+    const alphas = new Float32Array(count);
+    const haloRadii = new Float32Array(count);
+    const haloAlphas = new Float32Array(count);
+    const colors: string[] = new Array(count);
+    const TAU = Math.PI * 2;
+    let cssW = 0;
+    let cssH = 0;
+    let initialised = false;
+    let activePhase: TitlePhase = phaseRef.current;
+    let phaseStart = performance.now();
+    let frame = 0;
+
+    const ensureSize = () => {
+      const scene = sceneRef.current;
+      if (!scene) return false;
+      const width = scene.clientWidth;
+      const height = scene.clientHeight;
+      if (width < 2 || height < 2) return false;
+      if (width !== cssW || height !== cssH) {
+        if (initialised && cssW > 0 && cssH > 0) {
+          for (let i = 0; i < count; i += 1) {
+            lastX[i] = (lastX[i] / cssW) * width;
+            lastY[i] = (lastY[i] / cssH) * height;
+          }
+        }
+        cssW = width;
+        cssH = height;
+        canvas.width = Math.round(width * dpr);
+        canvas.height = Math.round(height * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+      return true;
+    };
+
+    const draw = (now: number) => {
+      frame = requestAnimationFrame(draw);
+      if (!ensureSize()) return;
+      if (!initialised) {
+        for (let i = 0; i < count; i += 1) {
+          lastX[i] = (SKY_STARS[i].x / 100) * cssW;
+          lastY[i] = (SKY_STARS[i].y / 100) * cssH;
+        }
+        initialised = true;
+      }
+      const currentPhase = phaseRef.current;
+      if (currentPhase !== activePhase) {
+        if (currentPhase === "returning") {
+          fromX.set(lastX);
+          fromY.set(lastY);
+        }
+        activePhase = currentPhase;
+        phaseStart = now;
+      }
+      ctx.clearRect(0, 0, cssW, cssH);
+      const prepared = preparedRef.current;
+      const titleMatch = Boolean(prepared && prepared.title === titleRef.current);
+      const elapsed = now - phaseStart;
+      const timeSec = now / 1000;
+
+      for (let i = 0; i < count; i += 1) {
+        const star = SKY_STARS[i];
+        const homeX = (star.x / 100) * cssW;
+        const homeY = (star.y / 100) * cssH;
+        let x = homeX;
+        let y = homeY;
+        let size = star.size;
+        let color = star.color;
+        let bright = false;
+        let glow = false;
+        if (activePhase === "forming" && titleMatch && prepared) {
+          const assignment = prepared.assignments[i];
+          if (assignment) {
+            glow = true;
+            bright = assignment.bright;
+            size = assignment.size;
+            color = assignment.color;
+            let p = 0;
+            if (reducedMotion) p = 1;
+            else if (elapsed > assignment.delay) p = Math.min(1, (elapsed - assignment.delay) / assignment.duration);
+            const eased = starEase(p);
+            x = homeX + assignment.dx * eased;
+            y = homeY + assignment.dy * eased;
+          }
+        } else if (activePhase === "returning") {
+          let p = 0;
+          if (reducedMotion) p = 1;
+          else if (elapsed > returnDel[i]) p = Math.min(1, (elapsed - returnDel[i]) / returnDur[i]);
+          const eased = starEase(p);
+          x = fromX[i] + (homeX - fromX[i]) * eased;
+          y = fromY[i] + (homeY - fromY[i]) * eased;
+        }
+        lastX[i] = x;
+        lastY[i] = y;
+        let twinkle = 0;
+        if (!reducedMotion) {
+          const t = timeSec - star.delay;
+          if (t > 0) {
+            const p = (t / star.duration) % 1;
+            twinkle = 0.5 - 0.5 * Math.cos(p * TAU);
+          }
+        }
+        const alpha = star.opacity * (1 - 0.7 * twinkle);
+        const radius = Math.max(0.45, (size * 0.5) * (1 - 0.18 * twinkle));
+        xs[i] = x;
+        ys[i] = y;
+        radii[i] = radius;
+        alphas[i] = alpha;
+        colors[i] = color;
+        if (glow) {
+          haloRadii[i] = radius * (bright ? 3.4 : 2.4);
+          haloAlphas[i] = alpha * (bright ? 0.5 : 0.28);
+        } else {
+          haloRadii[i] = 0;
+          haloAlphas[i] = 0;
+        }
+      }
+
+      for (let i = 0; i < count; i += 1) {
+        if (haloRadii[i] <= 0) continue;
+        ctx.globalAlpha = haloAlphas[i];
+        ctx.fillStyle = colors[i];
+        ctx.beginPath();
+        ctx.arc(xs[i], ys[i], haloRadii[i], 0, TAU);
+        ctx.fill();
+      }
+      for (let i = 0; i < count; i += 1) {
+        ctx.globalAlpha = alphas[i];
+        ctx.fillStyle = colors[i];
+        ctx.beginPath();
+        ctx.arc(xs[i], ys[i], radii[i], 0, TAU);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+    };
+
+    frame = requestAnimationFrame(draw);
+    return () => {
+      cancelAnimationFrame(frame);
+    };
+  }, [sceneRef]);
 
   return (
-    <div className="sky-stars absolute inset-0 z-[3]" aria-hidden="true">
-      {SKY_STARS.map((star, index) => (
-        <SkyStarItem key={index} index={index} star={star} assignment={assignments ? assignments[index] : null} />
-      ))}
-    </div>
+    <canvas
+      ref={canvasRef}
+      className="sky-stars absolute inset-0 z-[3]"
+      style={{ width: "100%", height: "100%" }}
+      aria-hidden="true"
+    />
   );
 });
 
@@ -947,7 +1107,6 @@ export function HeroCityBillboard() {
   const shownKeyRef = useRef("");
   const switchingRef = useRef(false);
   const retryRef = useRef<number | null>(null);
-  const hasTrailerRef = useRef(false);
   const fadeInTimerRef = useRef<number | null>(null);
   const preloadRef = useRef<HTMLImageElement | null>(null);
 
@@ -978,8 +1137,9 @@ export function HeroCityBillboard() {
   }, []);
 
   useEffect(() => {
-    if (!trailer || !playerReady || titlePhase !== "hidden") return;
-    beginTitle();
+    if (!trailer || !playerReady || titlePhase !== "hidden") return undefined;
+    const timer = window.setTimeout(() => beginTitle(), PLAYER_SETTLE_MS);
+    return () => window.clearTimeout(timer);
   }, [beginTitle, playerReady, titlePhase, trailer]);
 
   useEffect(() => {
@@ -1047,17 +1207,12 @@ export function HeroCityBillboard() {
         return;
       }
       preloadBackdrop(next.backdrop);
-      if (hasTrailerRef.current) {
-        setScreenVisible(false);
-        await new Promise((resolve) => window.setTimeout(resolve, FADE_OUT_MS));
-        if (!mountedRef.current) return;
-      }
-      hasTrailerRef.current = true;
       shownKeyRef.current = `${next.media.type}:${next.media.id}`;
       setPlaying(false);
       setPlayerReady(false);
       titleStartedRef.current = false;
       setTitlePhase("hidden");
+      setScreenVisible(false);
       setTrailer(next);
       if (fadeInTimerRef.current) window.clearTimeout(fadeInTimerRef.current);
       fadeInTimerRef.current = window.setTimeout(() => {
@@ -1278,7 +1433,7 @@ export function HeroCityBillboard() {
       <Skyline buildings={FAR_BUILDINGS} base={200} fill="#2a1a45" windowOpacity={0.55} className="absolute inset-x-0 bottom-0 h-[62%] w-full" />
 
       <SkyStars sceneRef={sceneRef} title={trailer?.title ?? null} phase={titlePhase} onFormed={markTitleFormed} />
-      {trailer && titlePhase !== "hidden" && (
+      {trailer && (
         <StarTitleName
           key={trailer.youtubeKey}
           title={trailer.title}
