@@ -13,7 +13,6 @@ import { loadTrendingTrailer, TrendingTrailer } from "@/backend/metadata/trailer
 // back home again.
 
 const START_DELAY_MS = 700;
-const TITLE_HOLD_MS = 10000;
 // Let stars gather and disperse, with a two-second black pause in between.
 const TITLE_FORM_MS = 2200;
 const TITLE_HOLD_MS = 10000;
