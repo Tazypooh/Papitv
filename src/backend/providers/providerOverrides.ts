@@ -6,6 +6,7 @@ import { makeProxyUrl, runtimeOrigin } from "@/backend/providers/proxyUrl";
 import { getScoutedSources } from "@/backend/providers/sourceScout";
 import { makeExtraSources } from "@/backend/providers/extraSources";
 import { sourcePriorityScore } from "@/backend/providers/sourceHealth";
+import { curatedSourceRanks } from "@/backend/providers/sourceTiers";
 
 type BuiltinSource = ReturnType<typeof getBuiltinSources>[number];
 type BuiltinEmbed = ReturnType<typeof getBuiltinEmbeds>[number];
@@ -2248,46 +2249,10 @@ function makeLookMovieQualitySources(): BuiltinSource[] {
   );
 }
 
-// Sources are tried in this order, most reliable first. The top tier comes from
-// real playback results on the device: VidNest Alfa leads (FlixHQ's audio is
-// sometimes pitched high), followed by the strongest background-verified
-// performers, then the Cinejoy and LookMovie families. Everything else keeps
-// its provider rank beneath them, and sources known to be poor fits (VidRift
-// and VidRock, whose encodes are mostly non-English) sit at the very bottom.
-const curatedSourceRanks: Record<string, number> = {
-  "vidnest-alfa": 1000,
-  "vidprime-echo": 995,
-  "tizen-allinone-vidrock": 990,
-  "cb-vidrock": 985,
-  "vidprime-pulse": 980,
-  "vidprime-quasar": 975,
-  "vidnest-beta": 965,
-  cinejoy: 960,
-  "cinejoy-light": 959,
-  "cinejoy-nebula": 958,
-  "cinejoy-solara": 957,
-  "cinejoy-polaris": 956,
-  "8stream": 900,
-  soapertv: 899,
-  movy: 898,
-  videasy: 897,
-  vidlink: 896,
-  "7movies": 895,
-  vidzee: 894,
-  meowtv: 892,
-  vidfast: 891,
-  uwu: 890,
-  streamm4u: 889,
-  "vidy-miami": 888,
-  "moviebox-0930": 887,
-  "vumeto-scan": 886,
-  zendub: 885,
-  zensub: 884,
-  "8stream-1080p": 883,
-  "8stream-720p": 882,
-  "8stream-480p": 881,
-};
-
+// Sources are tried in this order, most reliable first. The curated tier ledger
+// lives in sourceTiers.ts; everything else keeps its provider rank beneath it,
+// and sources known to be poor fits (VidRift and VidRock, whose encodes are
+// mostly non-English) sit at the very bottom.
 function applyCuratedSourceRank(source: BuiltinSource): void {
   const curated = curatedSourceRanks[source.id];
   if (curated !== undefined) {

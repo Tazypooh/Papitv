@@ -2,6 +2,7 @@ import { getBuiltinSources, NotFoundError } from "@movie-web/providers";
 import { describe, expect, it, vi } from "vitest";
 
 import { sourcePriorityScore, resetSourceHealthForTests } from "@/backend/providers/sourceHealth";
+import { SOURCE_TIER_RECORD, curatedSourceRanks } from "@/backend/providers/sourceTiers";
 import {
   applySourceOverrides,
   decryptVidSpeedUrl,
@@ -1084,6 +1085,23 @@ describe("provider overrides", () => {
     const scores = sources.map((source) => sourcePriorityScore(source.id, source.rank));
     expect(scores).toEqual([...scores].sort((a, b) => b - a));
     expect(getLocalEmbeds().find((embed) => embed.id === "zen")?.name).toBe("Zen");
+  });
+
+  it("keeps the top-tier ledger ordered, documented and reflected in the live catalog", () => {
+    resetSourceHealthForTests();
+    const recordIds = SOURCE_TIER_RECORD.flatMap((group) => group.sources.map((entry) => entry.id));
+    expect(new Set(recordIds).size).toBe(recordIds.length);
+    expect(recordIds).toContain("vidnest-alfa");
+    expect(recordIds).toContain("cinejoy");
+    expect(SOURCE_TIER_RECORD.every((group) => group.sources.every((entry) => entry.note.length > 0))).toBe(true);
+    const ranks = SOURCE_TIER_RECORD.flatMap((group) => group.sources.map((entry) => entry.rank));
+    expect(ranks).toEqual([...ranks].sort((a, b) => b - a));
+    const sources = getLocalSources();
+    const byId = new Map(sources.map((source) => [source.id, source]));
+    for (const entry of SOURCE_TIER_RECORD.flatMap((group) => group.sources)) {
+      expect(byId.get(entry.id)?.rank).toBe(entry.rank);
+      expect(curatedSourceRanks[entry.id]).toBe(entry.rank);
+    }
   });
 
   it("scrapes Zen anime embeds from aniembed.se through the AnimeX source API", async () => {
