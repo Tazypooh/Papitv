@@ -16,16 +16,17 @@ const START_DELAY_MS = 700;
 const TITLE_HOLD_MS = 10000;
 // Let stars gather and disperse, with a two-second black pause in between.
 const TITLE_FORM_MS = 2200;
+const TITLE_HOLD_MS = 10000;
 const TITLE_DISPERSE_MS = 1800;
-const BOARD_BLACK_MS = 2000;
+const BOARD_BLACK_MS = 1800;
 const ROTATE_MS = TITLE_FORM_MS + TITLE_HOLD_MS + TITLE_DISPERSE_MS + BOARD_BLACK_MS;
 const PREFETCH_LEAD_MS = 3000;
 const NEXT_RETRY_MS = 6000;
 const VIDEO_SHOW_DELAY_MS = 250;
 const PLAYER_START_DELAY_MS = 100;
 const FADE_OUT_MS = 480;
-const FADE_IN_MS = 2600;
-const FADE_IN_DELAY_MS = BOARD_BLACK_MS;
+const FADE_IN_MS = 1200;
+const FADE_IN_DELAY_MS = 30;
 const SEEN_LIMIT = 16;
 const YOUTUBE_API_URL = "https://www.youtube.com/iframe_api";
 
@@ -843,6 +844,7 @@ export function HeroCityBillboard() {
     const titleTimer = window.setTimeout(() => {
       if (!cancelled && !selectedRef.current) {
         setTitlePhase("returning");
+        setScreenVisible(false);
       }
     }, TITLE_FORM_MS + TITLE_HOLD_MS);
     const prefetchTimer = window.setTimeout(() => {
