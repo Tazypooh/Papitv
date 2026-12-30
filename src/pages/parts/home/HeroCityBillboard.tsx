@@ -555,7 +555,7 @@ const TOWER_WINDOWS = Array.from({ length: 220 }, (_, index) => {
 
 // ------------------------------------------------------------- the billboard
 
-function TrailerScreen({ trailer, playerRef, hostRef, playing, visible, fadeInMs, engage }: {
+function TrailerScreen({ trailer, playerRef, hostRef, playing, visible, fadeInMs, engage, release }: {
   trailer: TrendingTrailer;
   playerRef: RefObject<YouTubePlayer>;
   hostRef: RefObject<HTMLDivElement>;
@@ -563,43 +563,61 @@ function TrailerScreen({ trailer, playerRef, hostRef, playing, visible, fadeInMs
   visible: boolean;
   fadeInMs: number;
   engage: () => void;
+  release: () => void;
 }) {
   const { t } = useTranslation();
   const frame = useRef<HTMLDivElement>(null);
   const last = useRef(-Infinity);
   const sound = useRef(false);
+  const muteTimer = useRef<number | null>(null);
   const [audible, setAudible] = useState(false);
   const [wide, setWide] = useState(false);
   const [active, setActive] = useState(false);
   const player = () => playerRef.current as (YouTubePlayer & { unMute?: () => void }) | null;
 
   useEffect(() => {
-    const sync = () => setWide(document.fullscreenElement === frame.current);
+    const sync = () => {
+      const full = document.fullscreenElement === frame.current;
+      setWide(full);
+      if (!full && !sound.current) release();
+    };
     document.addEventListener('fullscreenchange', sync);
-    return () => document.removeEventListener('fullscreenchange', sync);
-  }, []);
+    return () => {
+      document.removeEventListener('fullscreenchange', sync);
+      if (muteTimer.current) {
+        window.clearTimeout(muteTimer.current);
+        muteTimer.current = null;
+      }
+    };
+  }, [release]);
 
   useEffect(() => {
     if (!wide) return undefined;
     const overflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
-    const escape = (e: KeyboardEvent) => { if (e.key === 'Escape') setWide(false); };
+    const escape = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setWide(false);
+        if (!sound.current) release();
+      }
+    };
     window.addEventListener('keydown', escape);
     return () => {
       document.body.style.overflow = overflow;
       window.removeEventListener('keydown', escape);
       if (document.fullscreenElement === frame.current) void document.exitFullscreen();
     };
-  }, [wide]);
+  }, [wide, release]);
 
   function expand() {
-    engage();
-    setActive(true);
     if (wide) {
       if (document.fullscreenElement) void document.exitFullscreen();
       setWide(false);
+      if (!sound.current) release();
       return;
     }
+    engage();
+    setActive(true);
     player()?.playVideo?.();
     setWide(true);
     frame.current?.requestFullscreen?.().catch(() => { /* use viewport layout */ });
@@ -607,23 +625,42 @@ function TrailerScreen({ trailer, playerRef, hostRef, playing, visible, fadeInMs
 
   function tap() {
     const now = performance.now();
-    const twice = now - last.current < 350;
+    const twice = now - last.current < 380;
     last.current = twice ? -Infinity : now;
-    engage();
-    setActive(true);
     const video = player();
+    setActive(true);
     if (twice) {
-      if (!sound.current) video?.unMute?.();
-      sound.current = true;
-      setAudible(true);
+      if (muteTimer.current) {
+        window.clearTimeout(muteTimer.current);
+        muteTimer.current = null;
+      }
+      if (!sound.current) {
+        sound.current = true;
+        setAudible(true);
+        video?.unMute?.();
+        engage();
+      }
       expand();
       return;
     }
-    sound.current = !sound.current;
-    if (sound.current) video?.unMute?.();
-    else video?.mute?.();
-    setAudible(sound.current);
-    video?.playVideo?.();
+    if (!sound.current) {
+      sound.current = true;
+      setAudible(true);
+      engage();
+      video?.unMute?.();
+      video?.playVideo?.();
+      return;
+    }
+    // Muting again lets the show carry on to the next title once this trailer
+    // is done, after a short pause so a double tap still opens fullscreen.
+    sound.current = false;
+    setAudible(false);
+    video?.mute?.();
+    if (muteTimer.current) window.clearTimeout(muteTimer.current);
+    muteTimer.current = window.setTimeout(() => {
+      muteTimer.current = null;
+      release();
+    }, 380);
   }
 
   return (
@@ -634,7 +671,7 @@ function TrailerScreen({ trailer, playerRef, hostRef, playing, visible, fadeInMs
             {trailer.backdrop && <div className="absolute inset-0 bg-cover bg-center" style={{backgroundImage:`url(${trailer.backdrop})`}} />}
             <div ref={hostRef} className="billboard-player-host absolute inset-0 transition-opacity duration-500" style={{opacity:playing?1:0}} />
           </div>
-          <button type="button" onClick={tap} disabled={!visible} className="absolute inset-0 h-full w-full select-none" style={{touchAction:'manipulation'}} aria-label={`${audible?'Mute':'Unmute'} trailer: ${trailer.title}`} title="Tap for sound · Double-tap for fullscreen">
+          <button type="button" onClick={tap} disabled={!visible} className="absolute inset-0 h-full w-full select-none" style={{touchAction:'manipulation'}} aria-label={`${audible?'Mute':'Unmute'} trailer: ${trailer.title}`} title={audible ? "Tap to mute and continue · Double-tap for fullscreen" : "Tap for sound · Double-tap for fullscreen"}>
             <span className="absolute bottom-2 left-2 rounded-full bg-black/70 px-2 py-1 text-xs text-white">{!playing?'Play':audible?'Mute':'Unmute'}</span>
           </button>
           <button type="button" onClick={expand} className="absolute right-1 top-1 rounded-full bg-black/70 px-3 py-2 text-white" aria-label={wide?'Exit fullscreen':'Fullscreen'}>{wide?'×':'⛶'}</button>
@@ -665,6 +702,11 @@ export function HeroCityBillboard() {
   const [playing, setPlaying] = useState(false);
   const [screenVisible, setScreenVisible] = useState(false);
   const [titlePhase, setTitlePhase] = useState<TitlePhase>("hidden");
+  const [selected, setSelected] = useState(false);
+  const selectedRef = useRef(false);
+  selectedRef.current = selected;
+  const releaseTimerRef = useRef<number | null>(null);
+  const lastReleaseRef = useRef(0);
 
   const preloadBackdrop = useCallback((url?: string) => {
     if (!url) return;
@@ -707,6 +749,10 @@ export function HeroCityBillboard() {
   }, [fetchNext, preloadBackdrop]);
 
   const advance = useCallback(async (): Promise<void> => {
+    if (releaseTimerRef.current) {
+      window.clearTimeout(releaseTimerRef.current);
+      releaseTimerRef.current = null;
+    }
     if (!mountedRef.current || switchingRef.current) return;
     switchingRef.current = true;
     try {
@@ -747,6 +793,23 @@ export function HeroCityBillboard() {
     }
   }, [fetchNext, preloadBackdrop]);
 
+  // Once the visitor is done with the trailer they chose to hear (muted it
+  // again, finished it, or left fullscreen), let the stars go home, hold the
+  // billboard black for a beat and bring the next title in.
+  const release = useCallback(() => {
+    if (!selectedRef.current) return;
+    selectedRef.current = false;
+    lastReleaseRef.current = performance.now();
+    setSelected(false);
+    setTitlePhase("returning");
+    setScreenVisible(false);
+    if (releaseTimerRef.current) window.clearTimeout(releaseTimerRef.current);
+    releaseTimerRef.current = window.setTimeout(() => {
+      releaseTimerRef.current = null;
+      void advance();
+    }, TITLE_DISPERSE_MS + BOARD_BLACK_MS);
+  }, [advance]);
+
   useEffect(() => {
     mountedRef.current = true;
     const warmTimer = videoAllowed()
@@ -764,6 +827,10 @@ export function HeroCityBillboard() {
       if (fadeInTimerRef.current) {
         window.clearTimeout(fadeInTimerRef.current);
         fadeInTimerRef.current = null;
+      }
+      if (releaseTimerRef.current) {
+        window.clearTimeout(releaseTimerRef.current);
+        releaseTimerRef.current = null;
       }
     };
   }, [advance]);
@@ -809,30 +876,19 @@ export function HeroCityBillboard() {
     };
   }, []);
 
-  const [selected, setSelected] = useState(false);
-  const selectedRef = useRef(false);
-  selectedRef.current = selected;
-
   useEffect(() => {
     if (!selected) return undefined;
     const stop = window.setInterval(() => {
-      const player = playerRef.current;
-      if (player?.getPlayerState?.() === 0) {
-        setSelected(false);
-        void advance();
-      }
+      if (playerRef.current?.getPlayerState?.() === 0) release();
     }, 500);
     const timeout = window.setTimeout(() => {
-      if (playerRef.current?.getPlayerState?.() !== 1) {
-        setSelected(false);
-        void advance();
-      }
+      if (playerRef.current?.getPlayerState?.() !== 1) release();
     }, 15000);
     return () => {
       window.clearInterval(stop);
       window.clearTimeout(timeout);
     };
-  }, [selected, advance]);
+  }, [selected, release]);
 
   // Keep the same player mounted when the visitor starts a trailer.
   useEffect(() => {
@@ -850,7 +906,9 @@ export function HeroCityBillboard() {
       if (!cancelled) void prefetchNext();
     }, ROTATE_MS - PREFETCH_LEAD_MS);
     const rotateTimer = window.setTimeout(() => {
-      if (!cancelled && !selectedRef.current) void advance();
+      if (!cancelled && !selectedRef.current && performance.now() - lastReleaseRef.current > TITLE_DISPERSE_MS + BOARD_BLACK_MS) {
+        void advance();
+      }
     }, ROTATE_MS);
 
     const startPlayer = async () => {
@@ -983,7 +1041,7 @@ export function HeroCityBillboard() {
 
       <div className="billboard-column">
         {trailer ? (
-          <TrailerScreen key={trailer.youtubeKey} trailer={trailer} playerRef={playerRef} hostRef={hostRef} playing={playing} visible={screenVisible} fadeInMs={FADE_IN_MS} engage={() => { selectedRef.current = true; setSelected(true); }} />
+          <TrailerScreen key={trailer.youtubeKey} trailer={trailer} playerRef={playerRef} hostRef={hostRef} playing={playing} visible={screenVisible} fadeInMs={FADE_IN_MS} engage={() => { selectedRef.current = true; setSelected(true); }} release={release} />
         ) : (
           <div className="w-full rounded-[16px] border-2 border-[#4b357a] bg-[#0e0a1c] p-1.5 shadow-[0_0_46px_rgba(236,72,153,0.3)]">
             <div className="billboard-screen relative aspect-video w-full overflow-hidden rounded-[11px] bg-black" />
